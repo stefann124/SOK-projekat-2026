@@ -103,6 +103,11 @@ Unit testovi su pisani sa `unittest`-om, po uzoru na `11-app/datasource-db/shop/
 vežbi, i nalaze se u `platform/tests/`. Ne instaliraju se sa komponentom, nego rade nad
 komponentama instaliranim u venv-u, isto kao aplikacija.
 
+| Fajl | Šta proverava |
+|---|---|
+| `test_graph.py` | model grafa: jedan čvor po id-u, smer grafa i grana, tipovi vrednosti, brisanje čvora, jednakost grana, i da model drži svaku vrstu grafa iz spec 3.6 (povezan i nepovezan, cikličan i acikličan, usmeren i neusmeren) |
+| `graphs.py` | grafovi nad kojima testovi rade, napravljeni ručno |
+
 ```shell
 ./test.sh                                       # reinstalacija komponenti + svi testovi
 ./test.sh -v                                    # isto, uz ime svakog testa
