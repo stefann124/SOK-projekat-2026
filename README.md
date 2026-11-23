@@ -1,0 +1,133 @@
+# SOK projekat — Vizualizacija grafova
+
+Aplikacija za vizualizaciju struktura tipa grafa zasnovana na plugin arhitekturi: platforma
+(jezgro), data source plugin-i koji grade graf iz izvora podataka, visualizer plugin-i koji graf
+pretvaraju u HTML, i Django web aplikacija koja sve to spaja.
+
+## Tim
+
+| Član | Indeks | GitHub |
+|---|---|---|
+| Stefan Nalčić | SV64/2023 | [stefann124](https://github.com/stefann124) |
+| Ivan Đuketić | SV37/2024 | [ican3332](https://github.com/ican3332) |
+
+## Raspodela posla
+
+Posao je podeljen na GitHub issue-e i svaki issue ima tačno jednog izvršioca. Svaki član radi po
+jedan data source i jedan visualizer plugin, a jezgro i web aplikacija su podeljeni po
+funkcionalnostima.
+
+| Deo | Stefan Nalčić | Ivan Đuketić |
+|---|---|---|
+| `api` | model grafa | apstrakcije plugin-a, pravilo za naziv čvora, low-code visualizer API |
+| `platform` | prepoznavanje plugin-a, `GraphExplorer` i sklapanje kroz DI | pretraga i filtriranje, workspace-i, CLI |
+| plugin-i | `datasource_json`, `simple_visualizer` | `datasource_xml`, `block_visualizer` |
+| `graph_explorer` | Django aplikacija, Main View, Bird View, smer grana, kontrole layout-a, tabovi workspace-a | Tree View, fokus na sva tri prikaza, traka za pretragu i filter, terminal |
+| testovi | testovi pretrage i filtriranja | testovi komunikacije sa Stub plugin-ima |
+| dokumentacija | primenjeni obrasci | dijagram klasa |
+
+Testove za kontrolnu tačku (spec 3.6) svaki član piše nad delom koji je radio drugi, pa obojica
+poznaju i kod koji nisu pisali.
+
+## Arhitektura (komponente)
+
+| Folder | Opis |
+|---|---|
+| `api/` | Biblioteka apstrakcija i model grafa (Node, Edge, Graph). |
+| `platform/` | Jezgro: učitavanje plugin-a, prikazi, search/filter, workspace, CLI. |
+| `datasource_json/` | Data source plugin — gradi graf iz proizvoljnog JSON dokumenta. |
+| `datasource_xml/` | Data source plugin — gradi graf iz proizvoljnog XML dokumenta. |
+| `simple_visualizer/` | Visualizer plugin — jednostavan prikaz. |
+| `block_visualizer/` | Visualizer plugin — blok prikaz sa atributima. |
+| `graph_explorer/` | Django web aplikacija koja koristi platformu i sve plugin-e. |
+
+Sve komponente zavise samo od `api`-ja, a plugin-i i platforma se međusobno ne poznaju. Platforma
+otkriva plugin-e preko `entry_points`, ne preko import-a, pa se plugin dodaje ili uklanja bez
+ijedne izmene u platformi. Jezgro ne zavisi od web framework-a, pa bi isto radilo i pod Flask-om.
+
+Komponente nastaju jedna po jedna, kroz issue-e i milestone-ove na GitHub-u:
+
+| Milestone | Sadržaj |
+|---|---|
+| 1st checkpoint | model grafa, prepoznavanje plugin-a i komunikacija sa njima, pretraga i filtriranje, testovi (spec 3.6) |
+| 2nd checkpoint | oba data source-a, oba visualizer-a, Django aplikacija sa Main, Tree i Bird View-om |
+| Project submission | workspace tabovi, CLI, smer grana, preglednost velikih grafova, low-code visualizer API, dokumentacija |
+
+Ovaj README se dopunjuje uz svaku funkcionalnost, u istom pull request-u.
+
+## Instalacija
+
+Kreiranje i aktivacija virtuelnog okruženja:
+
+```shell
+python3 -m venv venv
+source venv/bin/activate        # Linux/macOS
+# venv\Scripts\activate         # Windows
+```
+
+Instalacija zavisnosti i komponenti:
+
+```shell
+pip install -r requirements.txt
+./install.sh
+```
+
+`install.sh` instalira komponente redom kojim zavise jedna od druge (`api` prvi, pa platforma, pa
+plugin-i) i preskače one koje još ne postoje. Ručno, kad sve komponente postoje:
+
+```shell
+pip install ./api ./platform ./datasource_json ./datasource_xml ./simple_visualizer ./block_visualizer
+```
+
+## Pokretanje (Django)
+
+```shell
+./run.sh
+```
+
+Skripta reinstalira komponente, pri prvom pokretanju preuzme lokalnu kopiju D3.js-a (po spec 2.1.1
+ne ide na git) i pokrene server na `http://127.0.0.1:8000/`. Ručno:
+
+```shell
+cd graph_explorer
+python manage.py migrate
+python manage.py runserver
+```
+
+> Django projekat se ne instalira kao komponenta, nego se pokreće preko `manage.py`. Njegov
+> `pyproject.toml` postoji da deklariše zavisnosti (platforma i plugin-i), po specifikaciji.
+
+## Testovi
+
+Unit testovi su pisani sa `unittest`-om, po uzoru na `11-app/datasource-db/shop/db/test.py` sa
+vežbi, i nalaze se u `platform/tests/`. Ne instaliraju se sa komponentom, nego rade nad
+komponentama instaliranim u venv-u, isto kao aplikacija.
+
+```shell
+./test.sh                                       # reinstalacija komponenti + svi testovi
+./test.sh -v                                    # isto, uz ime svakog testa
+python -m unittest discover -s platform/tests   # samo testovi, bez reinstalacije
+```
+
+## Razvojne skripte
+
+Posle svake izmene komponente potrebno ju je ponovo `pip install`-ovati da bi se promene videle u
+`site-packages`. Taj ciklus pokrivaju skripte:
+
+```shell
+source venv/bin/activate
+./run.sh          # clean + reinstall svih komponenti + runserver
+./test.sh         # clean + reinstall svih komponenti + unit testovi
+./install.sh      # samo clean + reinstall svih komponenti
+./clean.sh        # samo čišćenje: deinstalacija komponenti + brisanje build/, dist/, *.egg-info/
+```
+
+Sve skripte zahtevaju aktivirano virtuelno okruženje.
+
+> Napomena: `graph_explorer` je PEP 420 namespace paket koji dele sve komponente. Nijedna od njih
+> ne sme da sadrži `graph_explorer/__init__.py` (podpaketi ispod njega ga zadržavaju).
+
+## Način rada
+
+Grane, issue-i, commit poruke i pull request-ovi prate pravila iz specifikacije (3.3). Opisani su u
+[`CONTRIBUTING.md`](CONTRIBUTING.md).

@@ -1,0 +1,7 @@
+asgiref==3.11.1
+Django==5.2.15
+injector==0.24.0
+Jinja2==3.1.6
+MarkupSafe==3.0.3
+sqlparse==0.5.5
+typing_extensions==4.15.0

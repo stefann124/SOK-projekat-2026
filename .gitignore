@@ -1,0 +1,36 @@
+# Virtualno okruženje (ne ide na git — vidi requirements.txt)
+venv/
+.venv/
+env/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+*.egg-link
+build/
+dist/
+.eggs/
+
+# Django
+db.sqlite3
+db.sqlite3-journal
+*.db
+
+# Lokalna kopija D3.js biblioteke (spec 2.1.1 — ne ide na git)
+**/static/**/d3*.js
+**/static/**/d3*.min.js
+
+# Samo za nas, ne za repo: interne beleške i dokumentacija za razumevanje,
+# i uputstva i podešavanja za AI asistenta
+dokumentacija/
+CLAUDE.md
+.claude/
+
+# IDE
+.idea/
+.vscode/
+
+# OS
+.DS_Store
