@@ -1,0 +1,53 @@
+name: Announce closed issues on Discord
+
+# Runs only when an issue is closed: by hand, or by a merged pull request
+# that says "Closes #<id>". Opening, editing, labelling or assigning an issue
+# does not trigger it.
+on:
+  issues:
+    types: [closed]
+
+# The job only calls Discord, so the GITHUB_TOKEN gets no permissions at all.
+permissions: {}
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Post the closed issue to Discord
+        env:
+          # Repository secret holding the webhook URL. It is never written into
+          # the repository, since anyone who has the URL can post to the channel.
+          DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+        run: |
+          if [ -z "$DISCORD_WEBHOOK" ]; then
+            echo "The DISCORD_WEBHOOK secret is not set." >&2
+            exit 1
+          fi
+
+          # The message is built with jq straight from the event payload, so an
+          # issue title is never pasted into the shell script, whatever it holds.
+          jq '{
+            embeds: [{
+              title: ("Closed #\(.issue.number): \(.issue.title)")[0:256],
+              url: .issue.html_url,
+              description: (if .issue.state_reason == "not_planned"
+                            then "Closed as not planned" else "Completed" end),
+              color: (if .issue.state_reason == "not_planned"
+                      then 7239297 else 9000933 end),
+              fields: [
+                {name: "Closed by", value: .sender.login, inline: true},
+                {name: "Assignee",
+                 value: ([.issue.assignees[]?.login] | join(", ")
+                         | if . == "" then "-" else . end),
+                 inline: true},
+                {name: "Milestone", value: (.issue.milestone.title // "-"),
+                 inline: true}
+              ]
+            }]
+          }' "$GITHUB_EVENT_PATH" > payload.json
+
+          curl --fail-with-body --silent --show-error \
+            --header "Content-Type: application/json" \
+            --data @payload.json \
+            "$DISCORD_WEBHOOK"

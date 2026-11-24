@@ -24,7 +24,7 @@ repozitorijumu (`README.md`, `docs/`) ostaju na srpskom.
 | `enhancement` | poboljšanje već spojene funkcionalnosti |
 | `refactor` | refaktorisanje, primena obrazaca (spec 3.2) |
 | `documentation` | README, dijagram klasa, uputstva (spec 3.4, 3.5) |
-| `setup` | okruženje, skripte, `requirements.txt`, `.gitignore` |
+| `setup` | okruženje, skripte, `requirements.txt`, `.gitignore`, workflow-i u `.github/workflows/` |
 | `test` | automatski testovi (`unittest`, Stub plugin-i) |
 
 | Komponenta | Folder |
@@ -69,6 +69,14 @@ repozitorijumu (`README.md`, `docs/`) ostaju na srpskom.
    issue (v. bugfix).
 
 Spojene grane se mogu obrisati radi preglednosti (spec 3.3).
+
+## Obaveštenja na Discord-u
+
+Kad se issue zatvori, ručno ili preko `Closes #<id>`, workflow
+`.github/workflows/discord-issue-closed.yml` javlja to na Discord: link na issue, ko ga je
+zatvorio, izvršilac i milestone. Ostale promene issue-a (otvaranje, izmena, labele, izvršilac) ne
+šalju ništa. URL webhook-a je tajna repozitorijuma `DISCORD_WEBHOOK` i ne upisuje se u kod. Ako
+poruka ne stigne, razlog se vidi na kartici **Actions**.
 
 ## Lokalni razvoj
 
