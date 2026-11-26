@@ -1,0 +1,21 @@
+[build-system]
+# setuptools>=61 je minimum za [project] tabelu i [tool.setuptools.packages.find]
+# u pyproject.toml; >=64 zbog ispravnog editable mehanizma nad namespace paketima.
+requires = ["setuptools>=64", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "graph-explorer-platform"
+version = "0.1"
+description = "Graph Explorer platforma — jezgro nezavisno od web framework-a: učitavanje plugina, manipulacija grafom, prikazi."
+dependencies = [
+    "graph-explorer-api==0.1",
+]
+
+# `graph_explorer` je PEP 420 implicitni namespace paket (nema svoj __init__.py), pa ga sve
+# komponente projekta dele bez sudara — nijedna distribucija ga ne poseduje kao fajl.
+# `include` je OBAVEZAN: eksplicitna sekcija gasi ugrađene izuzetke auto-discovery-ja,
+# pa bi bez njega i `build/` i `tests/` bili spakovani kao paketi.
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["graph_explorer*"]
