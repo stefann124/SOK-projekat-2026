@@ -97,6 +97,21 @@ python manage.py runserver
 > Django projekat se ne instalira kao komponenta, nego se pokreće preko `manage.py`. Njegov
 > `pyproject.toml` postoji da deklariše zavisnosti (platforma i plugin-i), po specifikaciji.
 
+## Plugin-i
+
+Plugin je komponenta koja implementira jednu od apstrakcija iz `graph_explorer.api.services`.
+Platforma radi samo sa apstrakcijama, pa ni ona ni plugin ne import-uju jedno drugo: oboje zavise
+samo od `api`-ja.
+
+| Apstrakcija | Metode | Šta plugin radi |
+|---|---|---|
+| `Plugin` | `name() -> str`, `identifier() -> str` | daje naziv koji vidi korisnik i identifikator po kom ga platforma bira, jedinstven među plugin-ima iste vrste |
+| `DataSourcePlugin(Plugin)` | `get_parameters() -> List[str]`, `load(**kwargs) -> Graph` | navodi parametre koje korisnik unosi (putanja do fajla, API ključ) i od njih gradi graf |
+| `VisualizerPlugin(Plugin)` | `visualize(graph, **kwargs) -> str` | vraća graf kao HTML string, koji platforma ugradi u stranicu |
+
+Klasa kojoj fali neka od ovih metoda ne može da se instancira, pa se greška vidi čim platforma
+napravi plugin, a ne tek kad ga korisnik izabere.
+
 ## Testovi
 
 Unit testovi su pisani sa `unittest`-om, po uzoru na `11-app/datasource-db/shop/db/test.py` sa
@@ -106,6 +121,7 @@ komponentama instaliranim u venv-u, isto kao aplikacija.
 | Fajl | Šta proverava |
 |---|---|
 | `test_graph.py` | model grafa: jedan čvor po id-u, smer grafa i grana, tipovi vrednosti, brisanje čvora, jednakost grana, i da model drži svaku vrstu grafa iz spec 3.6 (povezan i nepovezan, cikličan i acikličan, usmeren i neusmeren) |
+| `test_plugin_abstractions.py` | apstrakcije plugin-a: koje metode svaka zahteva, da klasa kojoj fali metoda ne može da se instancira, i da `api` ne import-uje ništa iz platforme ni iz plugin-a |
 | `graphs.py` | grafovi nad kojima testovi rade, napravljeni ručno |
 
 ```shell
