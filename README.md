@@ -112,6 +112,35 @@ samo od `api`-ja.
 Klasa kojoj fali neka od ovih metoda ne može da se instancira, pa se greška vidi čim platforma
 napravi plugin, a ne tek kad ga korisnik izabere.
 
+### Registracija
+
+Plugin se ne navodi nigde u kodu platforme. Prijavljuje se u svom `pyproject.toml`, pod grupom
+svoje vrste:
+
+```toml
+# data source plugin
+[project.entry-points."graph_explorer.datasource"]
+json = "graph_explorer.datasource.json.datasource:JsonDataSource"
+
+# visualizer plugin
+[project.entry-points."graph_explorer.visualizer"]
+simple = "graph_explorer.visualizer.simple.visualizer:SimpleVisualizer"
+```
+
+Levo je ime ulazne tačke, desno putanja do klase (`modul:Klasa`). `PluginService` iz
+`graph_explorer.platform.use_cases` pri pokretanju pronađe sve što je instalirano pod obe grupe
+(`importlib.metadata.entry_points`), napravi po jedan objekat svake klase i čuva ga. Plugin se
+dodaje sa `pip install`, a uklanja sa `pip uninstall`, bez ijedne izmene u platformi.
+
+Učitavanje se prekida porukom koja imenuje plugin kad:
+
+- ulazna tačka ne može da se učita ili klasa ne može da se instancira;
+- klasa ne implementira apstrakciju svoje grupe (npr. visualizer prijavljen kao data source);
+- dva plugin-a iste grupe imaju isti `identifier()`.
+
+Kad nijedan plugin nije instaliran, to nije greška, nego su liste prazne. Nepoznat identifikator
+daje `KeyError` sa spiskom dostupnih.
+
 ## Testovi
 
 Unit testovi su pisani sa `unittest`-om, po uzoru na `11-app/datasource-db/shop/db/test.py` sa
