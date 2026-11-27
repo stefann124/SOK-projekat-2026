@@ -141,6 +141,37 @@ Učitavanje se prekida porukom koja imenuje plugin kad:
 Kad nijedan plugin nije instaliran, to nije greška, nego su liste prazne. Nepoznat identifikator
 daje `KeyError` sa spiskom dostupnih.
 
+## Pretraga i filtriranje
+
+Pretraga i filter sužavaju graf na **podgraf** (spec 2.1.2). Podgraf pravi platforma, u
+`graph_explorer.platform.use_cases`, pa visualizer crta samo ono što je ostalo, a ne ceo graf sa
+obojenim pogocima. Oba upita su klase iste apstrakcije `GraphQuery`, sa jednom operacijom
+`apply(Graph) -> Graph` (Strategy).
+
+| Upit | Zapis | Šta zadržava |
+|---|---|---|
+| `Search(text)` | proizvoljan tekst | čvorove kojima se tekst nalazi u **nazivu ili vrednosti** nekog atributa, bez razlike u veličini slova |
+| `Filter(attribute, comparator, value)` | `<atribut> <komparator> <vrednost>`, čita ga `Filter.parse` | čvorove čiji atribut zadovoljava poređenje, komparatori `==` `!=` `>` `>=` `<` `<=` |
+
+```text
+type == Person        age >= 30        born > 1990-01-01        name == Novi Sad
+```
+
+- **Pretraga** ne gleda id čvora, samo njegove atribute. Prazan tekst se odbija.
+- **Filter** poredi po **tipu atributa**, ne po tekstu: `postal_code > 9000` je numeričko poređenje,
+  a `born > 1990-01-01` poređenje datuma. Vrednost koja nije tog tipa (`age > abc`) je greška za
+  korisnika (`QueryError`) i poruka kaže koji tip se očekuje. Naziv atributa se piše tačno, sa
+  velikim i malim slovima.
+- Razmaci oko komparatora nisu obavezni (`age>30`), a vrednost je sve posle komparatora, pa
+  `name == Novi Sad` ne traži navodnike. Vrednost ne sme da počne sa `<`, `>` ili `=`, pa se
+  `age >=` odbija umesto da se pročita kao `age > "="`.
+- Atribut koji nema nijedan čvor daje prazan podgraf, a ne grešku. Tako lanac upita koji je bio
+  ispravan ostaje ispravan i kad se ponovo izvrši.
+- Grana ostaje samo ako su **oba** njena kraja ostala (indukovani podgraf), a podgraf zadržava smer
+  grafa. Posle upita je zato normalno da graf ima izolovane čvorove ili da se raspadne na delove.
+- Upit ne menja graf nad kojim se primenjuje: podgraf drži kopije čvorova i grana. Zato se upiti
+  mogu nadovezivati, svaki nad rezultatom prethodnog (G1 → G2 → G3 …).
+
 ## Testovi
 
 Unit testovi su pisani sa `unittest`-om, po uzoru na `11-app/datasource-db/shop/db/test.py` sa
