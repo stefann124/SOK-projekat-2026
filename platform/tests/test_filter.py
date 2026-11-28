@@ -111,10 +111,9 @@ class TestFilterParse(unittest.TestCase):
         with self.assertRaises(TypeError):
             Filter("age", ">", 30)
 
-    @unittest.expectedFailure
     def test_describes_itself(self):
-        # Known bug in #5: a filter has no `kind`, and `str` gives the dataclass repr,
-        # so the chain of queries cannot be listed back to the user (spec 2.1.2).
+        # So that the chain of queries can be listed back to the user (spec 2.1.2), with
+        # the spaces it is shown with, whatever spaces it was written with.
         query = Filter.parse("age>=30")
         self.assertEqual(query.kind, "filter")
         self.assertEqual(str(query), "age >= 30")
@@ -166,17 +165,14 @@ class TestFilterTypes(unittest.TestCase):
     def test_a_float_attribute_accepts_a_whole_number(self):
         self.assertEqual(keep("height > 1", self.graph), {"p1", "p2", "p3"})
 
-    @unittest.expectedFailure
     def test_a_whole_number_attribute_accepts_a_fractional_value(self):
-        # Known bug in #5: `30.5` is read with `int()` because `age` is an int, and that
-        # fails, so the user gets a type error for a value that is a number.
+        # `30.5` is a number, and Python compares an int with a float, so it is no type
+        # error, even though `int()` alone would not read it.
         self.assertEqual(keep("age > 30.5", self.graph), {"p1", "p3"})
 
-    @unittest.expectedFailure
     def test_whole_and_fractional_numbers_in_one_attribute(self):
-        # Known bug in #5: JSON writes `2` and `1.68` alike, and the parser keeps `2` an
-        # int, so one attribute holds both. `1.7` cannot be read as the int, and the whole
-        # filter fails instead of keeping the node that is taller.
+        # JSON writes `2` and `1.68` alike, and the parser keeps `2` an int, so one
+        # attribute holds both, and `1.7` is compared with each as a number.
         graph = Graph()
         graph.add_node(Node("a", {"height": 1.68}))
         graph.add_node(Node("b", {"height": 2}))
@@ -225,11 +221,9 @@ class TestFilterTypes(unittest.TestCase):
     def test_the_attribute_name_keeps_its_case(self):
         self.assertEqual(keep("Age > 30", self.graph), set())
 
-    @unittest.expectedFailure
     def test_an_attribute_with_mixed_types_compares_each_node_by_its_own_type(self):
-        # Known bug in #5: a document is not obliged to keep one type per attribute name,
-        # but a value that one of the types cannot read fails the whole filter, even when
-        # another type reads it. Here `7` is not a date, so `code == 7` is an error.
+        # A document is not obliged to keep one type per attribute name. A node whose type
+        # cannot read the value is left out: `7` is not a date, so `d` is just not kept.
         graph = graph_of(a=7, b=12, c="A7", d=date(2020, 1, 1))
 
         self.assertEqual(keep("code == 7", graph), {"a"})
@@ -241,9 +235,12 @@ class TestFilterTypes(unittest.TestCase):
         self.assertEqual(keep("code < 2021-01-01", graph), {"d"})
 
     def test_a_value_that_fits_none_of_the_mixed_types_is_an_error(self):
-        graph = graph_of(a=7, b=1.5)
-        with self.assertRaises(QueryError):
+        graph = graph_of(a=7, b=1.5, c=date(2020, 1, 1))
+        with self.assertRaises(QueryError) as raised:
             keep("code > abc", graph)
+        # Every type the attribute has, so the user sees what would have been accepted.
+        for name in ("int", "float", "date"):
+            self.assertIn(name, str(raised.exception))
 
 
 class TestFilterResult(unittest.TestCase):
