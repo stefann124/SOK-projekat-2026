@@ -3,6 +3,8 @@ from .graph_filter import COMPARATORS, Filter
 from .graph_query import GraphQuery, QueryError, induced_subgraph
 from .graph_search import Search
 from .plugin_recognition import PluginService
+from .workspace import Workspace
+from .workspace_service import WorkspaceService
 
 __all__ = [
     "DATASOURCE_GROUP",
@@ -14,4 +16,6 @@ __all__ = [
     "Search",
     "Filter",
     "COMPARATORS",
+    "Workspace",
+    "WorkspaceService",
 ]
