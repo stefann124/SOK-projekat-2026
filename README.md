@@ -174,6 +174,11 @@ type == Person        age >= 30        born > 1990-01-01        name == Novi Sad
   `age >=` odbija umesto da se pročita kao `age > "="`.
 - Atribut koji nema nijedan čvor daje prazan podgraf, a ne grešku. Tako lanac upita koji je bio
   ispravan ostaje ispravan i kad se ponovo izvrši.
+- U lancu workspace-a tip vrednosti se proverava nad **učitanim** grafom, ne samo nad trenutnim.
+  Posle `type == City` nijedan čvor nema `age`, ali je `age > abc` i dalje greška, jer dokument
+  drži `age` kao broj. Obrnuto, vrednost koju dokument prihvata nikad nije greška: ako u
+  trenutnom podgrafu nema čvora čiji tip je čita, rezultat je prazan. Zato uklanjanje upita iz
+  lanca nikad ne pretvori neki od preostalih u grešku.
 - Grana ostaje samo ako su **oba** njena kraja ostala (indukovani podgraf), a podgraf zadržava smer
   grafa. Posle upita je zato normalno da graf ima izolovane čvorove ili da se raspadne na delove.
 - Upit ne menja graf nad kojim se primenjuje: podgraf drži kopije čvorova i grana. Zato se upiti
@@ -224,7 +229,7 @@ komponentama instaliranim u venv-u, isto kao aplikacija.
 | `test_search.py` | pretraga: pogodak u nazivu ili vrednosti atributa bez obzira na veličinu slova, broj i datum kao tekst, id čvora i atributi grana se ne pretražuju, prazan upit se odbija |
 | `test_filter.py` | filter: čitanje `<atribut> <komparator> <vrednost>` i odbijanje lošeg reda, prekinutog ili dupliranog komparatora; svih šest komparatora; poređenje po tipu atributa (broj, decimalni broj, datum, tekst, `true`/`false`), greška za vrednost pogrešnog tipa, prazan rezultat za atribut koji nema nijedan čvor |
 | `test_subgraph.py` | rezultat upita je indukovani podgraf sa kopijama čvorova i grana, zadržava smer, ne menja graf nad kojim se primenjuje, i to važi na svakoj vrsti grafa iz `graphs.py` |
-| `test_query_chain.py` | upiti jedan za drugim (G1 → G2 → G3): pretraga i filter u bilo kom redosledu, atribut koji je nestao sa svojim čvorovima, i greška tipa posle upita koji su suzili graf |
+| `test_query_chain.py` | upiti jedan za drugim (G1 → G2 → G3): pretraga i filter u bilo kom redosledu, atribut koji je nestao sa svojim čvorovima, greška tipa posle upita koji su suzili graf, i vrednost koju dokument prihvata nije greška ni kad u podgrafu više nema njenog tipa |
 | `test_workspace.py` | workspace: učitavanje, lanac upita, uklanjanje upita iz sredine, `reset`, `clear`, neuspeo upit ne menja stanje, nezavisni workspace-i i `WorkspaceService` |
 | `graphs.py` | grafovi nad kojima testovi rade, napravljeni ručno |
 

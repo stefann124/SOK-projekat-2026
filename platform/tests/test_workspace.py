@@ -1,4 +1,5 @@
 import unittest
+from datetime import date
 
 from graph_explorer.api.model import Graph, Node
 from graph_explorer.api.services import DataSourcePlugin
@@ -219,19 +220,21 @@ class TestWorkspaceChain(unittest.TestCase):
         self.assertIs(self.workspace.graph, graph)
         self.assertEqual(self.workspace.queries, queries)
 
-    def test_a_remaining_query_that_fails_without_the_removed_one_leaves_the_workspace_as_it_was(self):
-        # No city carries `age`, so after the first query the second compares nothing and
-        # gives an empty graph. Without the first it meets the people, whose `age` is an
-        # int, and `abc` is not one.
-        self.workspace.apply(Filter.parse("type == City"))
-        self.workspace.apply(Filter.parse("age > abc"))
-        current, queries = self.workspace.graph, self.workspace.queries
+    def test_a_remaining_query_still_applies_without_the_removed_one(self):
+        # Every query was applied to the loaded graph when it was added, so removing the
+        # one before it cannot turn it into an error. `x` is a number on one node and a
+        # date on the other: after `kind == date` the filter `x > 0` keeps nothing, and
+        # without it the number passes.
+        workspace = Workspace(2)
+        graph = workspace.start_graph()
+        graph.add_node(Node("a", {"kind": "number", "x": 1}))
+        graph.add_node(Node("b", {"kind": "date", "x": date(2020, 1, 1)}))
+        workspace.apply(Filter.parse("kind == date"))
+        last = workspace.apply(Filter.parse("x > 0"))
+        self.assertEqual(ids(last), set())
 
-        with self.assertRaises(QueryError):
-            self.workspace.remove_query(0)
-
-        self.assertIs(self.workspace.graph, current)
-        self.assertEqual(self.workspace.queries, queries)
+        self.assertEqual(ids(workspace.remove_query(0)), {"a"})
+        self.assertEqual([str(query) for query in workspace.queries], ["x > 0"])
 
     def test_the_chain_cannot_be_changed_from_outside(self):
         self.assertIsInstance(self.workspace.queries, tuple)
