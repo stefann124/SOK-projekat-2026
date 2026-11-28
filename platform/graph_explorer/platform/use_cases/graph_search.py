@@ -34,6 +34,13 @@ class Search(GraphQuery):
         # The only way to set a field of a frozen dataclass.
         object.__setattr__(self, 'text', text)
 
+    @property
+    def kind(self) -> str:
+        return 'search'
+
+    def __str__(self) -> str:
+        return self.text
+
     def apply(self, graph: Graph) -> Graph:
         """
         Applies the search to a graph.

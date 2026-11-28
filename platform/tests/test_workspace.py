@@ -1,5 +1,4 @@
 import unittest
-from datetime import date
 
 from graph_explorer.api.model import Graph, Node
 from graph_explorer.api.services import DataSourcePlugin
@@ -221,22 +220,18 @@ class TestWorkspaceChain(unittest.TestCase):
         self.assertEqual(self.workspace.queries, queries)
 
     def test_a_remaining_query_that_fails_without_the_removed_one_leaves_the_workspace_as_it_was(self):
-        # Attribute `x` is a number on one node and a date on another. The first query
-        # keeps only the number, so the second one is valid; without the first it meets
-        # the date, and `0` is not one.
-        workspace = Workspace(2)
-        graph = workspace.start_graph()
-        graph.add_node(Node("a", {"kind": "number", "x": 1}))
-        graph.add_node(Node("b", {"kind": "date", "x": date(2020, 1, 1)}))
-        workspace.apply(Filter.parse("kind == number"))
-        workspace.apply(Filter.parse("x > 0"))
-        current, queries = workspace.graph, workspace.queries
+        # No city carries `age`, so after the first query the second compares nothing and
+        # gives an empty graph. Without the first it meets the people, whose `age` is an
+        # int, and `abc` is not one.
+        self.workspace.apply(Filter.parse("type == City"))
+        self.workspace.apply(Filter.parse("age > abc"))
+        current, queries = self.workspace.graph, self.workspace.queries
 
         with self.assertRaises(QueryError):
-            workspace.remove_query(0)
+            self.workspace.remove_query(0)
 
-        self.assertIs(workspace.graph, current)
-        self.assertEqual(workspace.queries, queries)
+        self.assertIs(self.workspace.graph, current)
+        self.assertEqual(self.workspace.queries, queries)
 
     def test_the_chain_cannot_be_changed_from_outside(self):
         self.assertIsInstance(self.workspace.queries, tuple)

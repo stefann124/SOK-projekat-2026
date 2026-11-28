@@ -90,11 +90,9 @@ class TestSearch(unittest.TestCase):
             search.text = "Marko"
         self.assertEqual(search, Search("Ana"))
 
-    @unittest.expectedFailure
     def test_describes_itself(self):
-        # Known bug in #5: a search has no `kind`, and `str` gives the dataclass repr,
-        # `Search(text='Novi Sad')`, so the chain of queries cannot be listed back to the
-        # user as it was written (spec 2.1.2).
+        # So that the chain of queries can be listed back to the user as it was written
+        # (spec 2.1.2), and not as the dataclass repr `Search(text='Novi Sad')`.
         search = Search("Novi Sad")
         self.assertEqual(search.kind, "search")
         self.assertEqual(str(search), "Novi Sad")

@@ -44,10 +44,19 @@ def _read_float(text: str) -> float:
     return number
 
 
+def _read_number(text: str) -> Any:
+    # One reader for a whole and a fractional number: `age > 30.5` is a fair question about
+    # an int, and JSON writes `2` and `1.68` alike, so one attribute often holds both.
+    try:
+        return int(text)
+    except ValueError:
+        return _read_float(text)
+
+
 _READERS.update({
     str: ("str", str),
-    int: ("int", int),
-    float: ("float", _read_float),
+    int: ("int", _read_number),
+    float: ("float", _read_number),
     bool: ("bool (true or false)", _read_bool),
     date: ("date (YYYY-MM-DD)", date.fromisoformat),
 })
@@ -66,7 +75,11 @@ class Filter(GraphQuery):
     the attribute is a `QueryError` naming that type, and not a silent empty result.
 
     The type is that of the attribute of each node, so a graph in which one attribute has
-    values of two types is compared per node. A node without the attribute is not kept, and
+    values of two types is compared per node. A node whose type cannot read the value is
+    left out, and the value is an error only if no node that has the attribute can read
+    it: in `code == 7` over `7` and a date, the date is just not kept. A whole and a
+    fractional number are read alike, so `age > 30.5` is a number for an `int` attribute
+    as well. A node without the attribute is not kept, and
     a graph in which no node has it gives an empty graph and no error, so that a chain of
     queries that was valid stays valid when it is replayed. The name of the attribute is
     matched exactly, with the case, unlike the text of a search.
@@ -107,6 +120,13 @@ class Filter(GraphQuery):
         if self.value[0] in '<>=':
             raise QueryError(f"The value '{self.value}' may not start with '<', '>' or '='. {usage}")
 
+    @property
+    def kind(self) -> str:
+        return 'filter'
+
+    def __str__(self) -> str:
+        return f'{self.attribute} {self.comparator} {self.value}'
+
     @classmethod
     def parse(cls, line: str) -> 'Filter':
         """
@@ -135,17 +155,33 @@ class Filter(GraphQuery):
         :type graph: Graph
         :return: The subgraph induced by the nodes whose attribute satisfies the filter.
         :rtype: Graph
-        :raises QueryError: If the value cannot be read as the type of the attribute of a node
-            that has it.
+        :raises QueryError: If nodes have the attribute, but the value cannot be read as the
+            type of any of them.
         """
         compare = COMPARATORS[self.comparator]
         kept = []
+        # The types the value could not be read as. They are an error only if no node
+        # could read it, since another node may hold the attribute as a type that does.
+        refused = []
+        compared = False
         for node in graph.nodes:
             if self.attribute not in node.attributes:
                 continue
             actual = node.attributes[self.attribute]
-            if compare(actual, self.__read_as(actual)):
+            try:
+                wanted = self.__read_as(actual)
+            except ValueError as error:
+                if str(error) not in refused:
+                    refused.append(str(error))
+                continue
+            compared = True
+            if compare(actual, wanted):
                 kept.append(node.id)
+
+        if refused and not compared:
+            raise QueryError(f"Cannot compare the attribute '{self.attribute}' with '{self.value}': "
+                             f"its values are of type {' or '.join(refused)}, "
+                             f"and '{self.value}' is not.")
         return induced_subgraph(graph, kept)
 
     def __read_as(self, actual: Any) -> Any:
@@ -156,15 +192,14 @@ class Filter(GraphQuery):
         :type actual: Any
         :return: The value of the filter, of the type of `actual`.
         :rtype: Any
-        :raises QueryError: If it cannot be read as that type.
+        :raises ValueError: If it cannot be read as that type. The message is the type, as
+            the user is told to enter it.
         """
         reader = _READERS.get(type(actual))
         if reader is None:
-            raise QueryError(f"The values of the attribute '{self.attribute}' are of type "
-                             f"{type(actual).__name__}, which a filter cannot compare.")
+            raise ValueError(f"{type(actual).__name__}, which a filter cannot compare")
         label, read = reader
         try:
             return read(self.value)
         except ValueError:
-            raise QueryError(f"Cannot compare the attribute '{self.attribute}' with '{self.value}': "
-                             f"its values are of type {label}, and '{self.value}' is not.") from None
+            raise ValueError(label) from None

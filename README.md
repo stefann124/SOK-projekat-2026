@@ -162,6 +162,13 @@ type == Person        age >= 30        born > 1990-01-01        name == Novi Sad
   a `born > 1990-01-01` poređenje datuma. Vrednost koja nije tog tipa (`age > abc`) je greška za
   korisnika (`QueryError`) i poruka kaže koji tip se očekuje. Naziv atributa se piše tačno, sa
   velikim i malim slovima.
+- Ceo i decimalni broj se čitaju isto, pa je `age > 30.5` ispravno i kad je `age` ceo broj. Ako
+  atribut na različitim čvorovima ima različite tipove (u JSON-u su `2` i `1.68` ceo i decimalni
+  broj), svaki čvor se poredi po svom tipu, a čvor čiji tip ne može da pročita vrednost se
+  preskače. Greška je samo kad vrednost ne odgovara **nijednom** tipu tog atributa, i tad poruka
+  nabraja sve.
+- Upit se opisuje onako kako je napisan: `str(query)` daje `age >= 30` ili tekst pretrage, a
+  `query.kind` je `search` ili `filter`. Tako se lanac primenjenih upita može prikazati korisniku.
 - Razmaci oko komparatora nisu obavezni (`age>30`), a vrednost je sve posle komparatora, pa
   `name == Novi Sad` ne traži navodnike. Vrednost ne sme da počne sa `<`, `>` ili `=`, pa se
   `age >=` odbija umesto da se pročita kao `age > "="`.

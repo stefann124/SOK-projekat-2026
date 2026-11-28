@@ -26,7 +26,21 @@ class GraphQuery(ABC):
 
     A query is a value: it is built once, applied to any number of graphs, and never
     changes. That is what lets a workspace replay its chain on the initial graph.
+
+    A query describes itself, so that the chain of applied queries can be listed back to
+    the user (spec 2.1.2): `kind` says what it is, and `str` gives it as it was written.
     """
+
+    @property
+    @abstractmethod
+    def kind(self) -> str:
+        """
+        Retrieves what the query is, e.g. `search` or `filter`.
+
+        :return: The kind of the query.
+        :rtype: str
+        """
+        pass
 
     @abstractmethod
     def apply(self, graph: Graph) -> Graph:
