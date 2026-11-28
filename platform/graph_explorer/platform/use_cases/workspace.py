@@ -3,7 +3,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from graph_explorer.api.model import Graph
 from graph_explorer.api.services import DataSourcePlugin
 
-from .graph_query import GraphQuery, QueryError
+from .graph_query import GraphQuery, QueryError, induced_subgraph
 
 
 class Workspace(object):
@@ -144,19 +144,26 @@ class Workspace(object):
         Adds a query to the end of the chain and returns the new current graph. A query that
         fails leaves the workspace as it was.
 
+        Whether the query can be applied is asked of the **loaded** graph, not of the
+        current one. After `type == City` no node carries `age`, so over the current graph
+        `age > abc` would give an empty graph, while the document holds `age` as an int and
+        the user should be told that `abc` is not one (spec 2.1.2).
+
         :param query: The query to apply to the current graph.
         :type query: GraphQuery
         :return: The result of the query, which is the new current graph.
         :rtype: Graph
         :raises TypeError: If `query` is not a query.
-        :raises QueryError: If the workspace holds no graph, or the query cannot be applied.
+        :raises QueryError: If the workspace holds no graph, or the query cannot be applied
+            to the loaded graph.
         """
         if not isinstance(query, GraphQuery):
             raise TypeError('Value must be type of GraphQuery')
         if self.__current is None:
             raise QueryError('There is no graph to apply the query to. Load a data source first.')
         # Before anything is changed, so that a failure leaves nothing half done.
-        result = query.apply(self.__current)
+        query.apply(self.__loaded)
+        result = self.__narrow(self.__current, query)
         self.__queries.append(query)
         self.__current = result
         return result
@@ -166,15 +173,15 @@ class Workspace(object):
         Takes a query out of the chain, wherever it is, and runs the queries after it again,
         from the loaded graph.
 
-        A query that was valid can fail once the one before it is gone, since it now sees
-        nodes the removed query used to drop. Then the workspace stays as it was.
+        Every query of the chain was applied to the loaded graph when it was added, so what
+        is left always applies again: a query does not become an error because the one
+        before it is gone.
 
         :param index: The position of the query in `queries`, counted from 0.
         :type index: int
         :return: The new current graph.
         :rtype: Graph
         :raises IndexError: If there is no query at that position.
-        :raises QueryError: If a query that remains cannot be applied without the removed one.
         """
         if not 0 <= index < len(self.__queries):
             raise IndexError(f'There is no query at position {index}, the chain has '
@@ -215,5 +222,15 @@ class Workspace(object):
     def __replay(self, queries: List[GraphQuery]) -> Graph:
         graph = self.__loaded
         for query in queries:
-            graph = query.apply(graph)
+            graph = self.__narrow(graph, query)
         return graph
+
+    @staticmethod
+    def __narrow(graph: Graph, query: GraphQuery) -> Graph:
+        # A query the loaded graph accepts can still fail on a part of it. With `x` a number
+        # on one node and a date on another, `x > 0` fails where only the dates are left,
+        # but none of them could pass it, so the answer there is an empty graph.
+        try:
+            return query.apply(graph)
+        except QueryError:
+            return induced_subgraph(graph, [])

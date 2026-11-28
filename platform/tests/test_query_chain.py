@@ -1,6 +1,7 @@
 import unittest
+from datetime import date
 
-from graph_explorer.api.model import Graph
+from graph_explorer.api.model import Graph, Node
 from graph_explorer.platform.use_cases import Filter, QueryError, Search, Workspace
 
 from graphs import ids, people
@@ -67,16 +68,30 @@ class TestQueryChain(unittest.TestCase):
 
         self.assertEqual(ids(self.workspace.graph), {"p1", "p3"})
 
-    @unittest.expectedFailure
     def test_a_type_error_is_reported_even_after_the_attribute_was_filtered_away(self):
-        # Known bug in #6: the query is checked only against the current graph. No city
-        # carries `age`, so `age > abc` gives an empty graph, while the document holds
-        # `age` as an int and the user should be told `abc` is not one (spec 2.1.2). The
-        # same query on the loaded graph is an error, so the answer depends on what an
-        # earlier query happened to leave.
+        # No city carries `age`, but the document does, and as an int, so `abc` is a
+        # mistake of the user whatever an earlier query happened to leave (spec 2.1.2).
         self.workspace.apply(Filter.parse("type == City"))
+        before = self.workspace.graph
+
         with self.assertRaises(QueryError):
             self.workspace.apply(Filter.parse("age > abc"))
+
+        self.assertIs(self.workspace.graph, before)
+        self.assertEqual(len(self.workspace.queries), 1)
+
+    def test_a_value_the_document_accepts_is_no_error_where_its_type_is_gone(self):
+        # `x` is a number on one node and a date on the other. After the first query only
+        # the date is left, which `0` is not, but `0` is a fair value for `x`, and no date
+        # could pass the filter anyway: the answer is an empty graph.
+        workspace = Workspace(2)
+        graph = workspace.start_graph()
+        graph.add_node(Node("a", {"kind": "number", "x": 1}))
+        graph.add_node(Node("b", {"kind": "date", "x": date(2020, 1, 1)}))
+        workspace.apply(Filter.parse("kind == date"))
+
+        self.assertEqual(ids(workspace.apply(Filter.parse("x > 0"))), set())
+        self.assertEqual(len(workspace.queries), 2)
 
 
 if __name__ == "__main__":
