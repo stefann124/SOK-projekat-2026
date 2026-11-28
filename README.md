@@ -172,6 +172,37 @@ type == Person        age >= 30        born > 1990-01-01        name == Novi Sad
 - Upit ne menja graf nad kojim se primenjuje: podgraf drži kopije čvorova i grana. Zato se upiti
   mogu nadovezivati, svaki nad rezultatom prethodnog (G1 → G2 → G3 …).
 
+## Sklapanje platforme
+
+Aplikacija sa platformom radi preko jednog objekta, `GraphExplorer` iz
+`graph_explorer.platform.composition`. On servise ne pravi sam, nego ih dobija kroz konstruktor
+(`@inject`), a koliko kog servisa postoji odlučuje `PlatformModule` (dependency injection preko
+biblioteke `injector`, po uzoru na `06-dependency-injection` sa vežbi):
+
+```python
+from injector import Injector
+from graph_explorer.platform.composition import GraphExplorer, PlatformModule
+from graph_explorer.platform.use_cases import Filter
+
+explorer = Injector([PlatformModule()]).get(GraphExplorer)
+explorer.start()                                # pronađe instalirane plugin-e
+explorer.parameters_of("json")                  # parametri koje data source traži, npr. ["path"]
+explorer.load("json", {"path": "graf.json"})    # graf ide u aktivni workspace
+explorer.apply(Filter.parse("age > 30"))        # upit nad aktivnim workspace-om
+html = explorer.render("simple")                # HTML trenutnog podgrafa
+```
+
+- `PlatformModule` vezuje `PluginService` i `WorkspaceService` kao singleton-e: jedan injector ima
+  po jedan od njih, a dva injector-a daju dve nezavisne platforme, pa svaki test počinje od čiste.
+  Same klase ne odlučuju koliko ih ima.
+- `GraphExplorer` nema svoje stanje. Sve što radi, radi nad **aktivnim** workspace-om iz
+  `WorkspaceService`-a, a pored toga daje `data_sources`, `visualizers` i `parameters_of`.
+- `render` visualizer-u predaje **trenutni** graf, onaj posle primenjenih upita, a ne učitani. Kad
+  workspace nema graf, vraća `None` i ne poziva plugin. Grešku plugin-a ne guta, jer kako se ona
+  prikazuje odlučuje web sloj.
+- Ništa od ovoga ne zavisi od web framework-a: platforma se sklapa i u običnoj skripti, a web
+  aplikacija samo na startu napravi injector i drži jedan `GraphExplorer`.
+
 ## Testovi
 
 Unit testovi su pisani sa `unittest`-om, po uzoru na `11-app/datasource-db/shop/db/test.py` sa
@@ -182,6 +213,7 @@ komponentama instaliranim u venv-u, isto kao aplikacija.
 |---|---|
 | `test_graph.py` | model grafa: jedan čvor po id-u, smer grafa i grana, tipovi vrednosti, brisanje čvora, jednakost grana, i da model drži svaku vrstu grafa iz spec 3.6 (povezan i nepovezan, cikličan i acikličan, usmeren i neusmeren) |
 | `test_plugin_abstractions.py` | apstrakcije plugin-a: koje metode svaka zahteva, da klasa kojoj fali metoda ne može da se instancira, i da `api` ne import-uje ništa iz platforme ni iz plugin-a |
+| `test_composition.py` | sklapanje platforme: servisi su singleton-i unutar jednog injector-a, dva injector-a ne dele ništa, platforma se sklapa bez web framework-a, i `GraphExplorer` radi samo nad aktivnim workspace-om |
 | `graphs.py` | grafovi nad kojima testovi rade, napravljeni ručno |
 
 ```shell
