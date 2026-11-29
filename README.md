@@ -226,12 +226,14 @@ komponentama instaliranim u venv-u, isto kao aplikacija.
 | `test_graph.py` | model grafa: jedan čvor po id-u, smer grafa i grana, tipovi vrednosti, brisanje čvora, jednakost grana, i da model drži svaku vrstu grafa iz spec 3.6 (povezan i nepovezan, cikličan i acikličan, usmeren i neusmeren) |
 | `test_plugin_abstractions.py` | apstrakcije plugin-a: koje metode svaka zahteva, da klasa kojoj fali metoda ne može da se instancira, i da `api` ne import-uje ništa iz platforme ni iz plugin-a |
 | `test_composition.py` | sklapanje platforme: servisi su singleton-i unutar jednog injector-a, dva injector-a ne dele ništa, platforma se sklapa bez web framework-a, i `GraphExplorer` radi samo nad aktivnim workspace-om |
+| `test_plugin_communication.py` | komunikacija platforme sa plugin-ima preko Stub objekata oba tipa (spec 3.6): parametri koje data source traži stižu do `load`, a graf koji vrati ostaje u aktivnom workspace-u; visualizer dobija trenutni podgraf posle upita, ne učitani graf; plugin se bira po identifier-u, a nepoznat je `KeyError` sa spiskom dostupnih; plugin pogrešnog tipa i dva plugin-a sa istim identifier-om se odbijaju; greška plugin-a stiže do pozivaoca i ne menja workspace |
 | `test_search.py` | pretraga: pogodak u nazivu ili vrednosti atributa bez obzira na veličinu slova, broj i datum kao tekst, id čvora i atributi grana se ne pretražuju, prazan upit se odbija |
 | `test_filter.py` | filter: čitanje `<atribut> <komparator> <vrednost>` i odbijanje lošeg reda, prekinutog ili dupliranog komparatora; svih šest komparatora; poređenje po tipu atributa (broj, decimalni broj, datum, tekst, `true`/`false`), greška za vrednost pogrešnog tipa, prazan rezultat za atribut koji nema nijedan čvor |
 | `test_subgraph.py` | rezultat upita je indukovani podgraf sa kopijama čvorova i grana, zadržava smer, ne menja graf nad kojim se primenjuje, i to važi na svakoj vrsti grafa iz `graphs.py` |
 | `test_query_chain.py` | upiti jedan za drugim (G1 → G2 → G3): pretraga i filter u bilo kom redosledu, atribut koji je nestao sa svojim čvorovima, greška tipa posle upita koji su suzili graf, i vrednost koju dokument prihvata nije greška ni kad u podgrafu više nema njenog tipa |
 | `test_workspace.py` | workspace: učitavanje, lanac upita, uklanjanje upita iz sredine, `reset`, `clear`, neuspeo upit ne menja stanje, nezavisni workspace-i i `WorkspaceService` |
 | `graphs.py` | grafovi nad kojima testovi rade, napravljeni ručno |
+| `plugin_stubs.py` | Stub plugin-i (`StubDataSource`, `StubVisualizer`) koji pamte šta im je platforma dala, plugin-i koji greše na po jedan način, i `assemble()` koji sklapa platformu kroz `PlatformModule` sa `entry_points` koji vode do tih klasa, pa testovima ne treba nijedan instaliran plugin |
 
 ```shell
 ./test.sh                                       # reinstalacija komponenti + svi testovi
