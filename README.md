@@ -118,9 +118,9 @@ Plugin se ne navodi nigde u kodu platforme. Prijavljuje se u svom `pyproject.tom
 svoje vrste:
 
 ```toml
-# data source plugin
+# data source plugin (datasource_json/pyproject.toml)
 [project.entry-points."graph_explorer.datasource"]
-json = "graph_explorer.datasource.json.datasource:JsonDataSource"
+datasource_json = "graph_explorer.datasource.json.datasource:JsonDataSource"
 
 # visualizer plugin
 [project.entry-points."graph_explorer.visualizer"]
@@ -140,6 +140,67 @@ Učitavanje se prekida porukom koja imenuje plugin kad:
 
 Kad nijedan plugin nije instaliran, to nije greška, nego su liste prazne. Nepoznat identifikator
 daje `KeyError` sa spiskom dostupnih.
+
+## Data source plugin-i
+
+Data source plugin parsira **proizvoljan** dokument svog formata, ne jedan unapred zadat oblik, i
+gradi **usmeren** graf. Graf je cikličan kad dokument ima reference (spec 2.2).
+
+### JSON (`datasource_json`)
+
+| Parametar | Obavezan | Podrazumevano | Značenje |
+|---|---|---|---|
+| `file_path` | da | | putanja do JSON fajla |
+| `id_key` | ne | `@id` | ključ kojim objekat navodi svoj id |
+| `ref_key` | ne | `@ref` | ključ kojim objekat pokazuje na drugi objekat |
+
+Platforma od korisnika traži samo `file_path` (`get_parameters()`). `id_key` i `ref_key` su
+opciona podešavanja semantike reference (spec 2.2), za dokument koji je izražava drugim ključevima.
+Ako se pošalju prazni, važe podrazumevani.
+
+| JSON | Graf |
+|---|---|
+| objekat `{}` | čvor sa id-em iz `@id`, a objekat bez njega dobija generisan id |
+| skalar (`"a"`, `1`, `1.5`, `true`) | atribut čvora, sa tipom iz dokumenta |
+| ugnježden objekat, niz objekata | čvor, i grana sa labelom = ključ |
+| string jednak nečijem `@id`, sam ili u nizu | grana do tog čvora |
+| `{"@ref": "<id>"}` | grana do tog čvora, bez novog čvora |
+| niz skalara | jedan spojen atribut (`"sr, en"`), a niz od jednog elementa zadržava tip |
+| `null` | preskače se |
+
+- **Reference.** JSON nema pojam reference, pa plugin uvodi svoju semantiku: objekat navodi id sa
+  `@id`, a drugi na njega pokazuju stringom jednakim tom id-u ili objektom `{"@ref": "<id>"}`.
+  Reference se razrešavaju u drugom prolazu, pa smeju da pokažu i unapred, na objekat koji je
+  kasnije u dokumentu. String koji ne odgovara nijednom `@id`-u ostaje običan atribut.
+- **Tipovi.** Brojevi i `true`/`false` stižu tipizovani iz JSON-a. JSON nema datum, pa se string u
+  ISO obliku (`1990-03-14`) čita kao `date`. Zato `born < 2000-01-01` poredi datume, a ne tekst.
+  Ostali tekst ostaje `str`.
+- **Grana** vodi od objekta ka objektu koji on sadrži ili na koji pokazuje, i nosi atribut
+  `label` sa ključem pod kojim je taj objekat ili referenca zapisan.
+- **Dva objekta sa istim `@id`-om** ostaju dva čvora (drugi dobija sufiks), jer bi ih spajanje
+  izgubilo jedan. Referenca na takav id je greška, jer ne imenuje jedan čvor.
+- **Bilo koji ispravan JSON** daje graf: niz na korenu daje čvor za svaki objekat, niz u nizu se
+  čita kao ravan (i na korenu i u objektu), a dokument bez ijednog objekta (`[]`, `42`, `"tekst"`)
+  daje prazan graf.
+- **Greške** kažu šta nije u redu: fali `file_path`, fajl ne postoji, fajl nije ispravan JSON
+  (poruka navodi fajl i mesto greške), ili `@ref` pokazuje na id koji ne postoji. Fajl se čita kao
+  UTF-8, sa ili bez BOM-a.
+
+Demo podaci su u `datasource_json/data/`, za prikaz acikličnog i cikličnog grafa (spec 2.2):
+
+| Fajl | Sadržaj |
+|---|---|
+| `registry_acyclic.json` | 306 čvorova, 305 grana: stablo (registar → gradovi, firme, ljudi → adrese), bez ciklusa |
+| `registry_cyclic.json` | isti čvorovi, 1021 grana: isti podaci uz reference unazad |
+
+Ciklusi u `registry_cyclic.json` su namerni i različitog oblika: osoba → adresa → `owner` nazad do
+te osobe, osoba → `employer` → firma → `employees` nazad do osoba, lanci preko `friend`, i
+`person_0` koji je sam sebi `mentor` (petlja). Dokumenti se generišu skriptom sa fiksnim seed-om,
+pa ponovno pokretanje daje iste fajlove:
+
+```shell
+python datasource_json/tools/generate_data.py
+```
 
 ## Pretraga i filtriranje
 
@@ -198,8 +259,9 @@ from graph_explorer.platform.use_cases import Filter
 
 explorer = Injector([PlatformModule()]).get(GraphExplorer)
 explorer.start()                                # pronađe instalirane plugin-e
-explorer.parameters_of("json")                  # parametri koje data source traži, npr. ["path"]
-explorer.load("json", {"path": "graf.json"})    # graf ide u aktivni workspace
+explorer.parameters_of("datasource_json")       # parametri koje data source traži: ["file_path"]
+explorer.load("datasource_json",                # graf ide u aktivni workspace
+              {"file_path": "datasource_json/data/registry_cyclic.json"})
 explorer.apply(Filter.parse("age > 30"))        # upit nad aktivnim workspace-om
 html = explorer.render("simple")                # HTML trenutnog podgrafa
 ```
@@ -218,8 +280,9 @@ html = explorer.render("simple")                # HTML trenutnog podgrafa
 ## Testovi
 
 Unit testovi su pisani sa `unittest`-om, po uzoru na `11-app/datasource-db/shop/db/test.py` sa
-vežbi, i nalaze se u `platform/tests/`. Ne instaliraju se sa komponentom, nego rade nad
-komponentama instaliranim u venv-u, isto kao aplikacija.
+vežbi. Testovi platforme su u `platform/tests/`, a testovi plugin-a u `tests/` foldera tog
+plugin-a. Ne instaliraju se sa komponentom, nego rade nad komponentama instaliranim u venv-u, isto
+kao aplikacija.
 
 | Fajl | Šta proverava |
 |---|---|
@@ -234,12 +297,19 @@ komponentama instaliranim u venv-u, isto kao aplikacija.
 | `test_workspace.py` | workspace: učitavanje, lanac upita, uklanjanje upita iz sredine, `reset`, `clear`, neuspeo upit ne menja stanje, nezavisni workspace-i i `WorkspaceService` |
 | `graphs.py` | grafovi nad kojima testovi rade, napravljeni ručno |
 | `plugin_stubs.py` | Stub plugin-i (`StubDataSource`, `StubVisualizer`) koji pamte šta im je platforma dala, plugin-i koji greše na po jedan način, i `assemble()` koji sklapa platformu kroz `PlatformModule` sa `entry_points` koji vode do tih klasa, pa testovima ne treba nijedan instaliran plugin |
+| `datasource_json/tests/test_json_parser.py` | JSON parser: objekat, skalar, ugnježden objekat, niz i `null` (tabela gore), tipovi i datumi, reference stringom i sa `@ref` (i unapred, i na sebe), promenjeni `id_key`/`ref_key`, isti id na dva objekta, oba primera iz specifikacije (2.2 i 2.3.1), i dokumenti neobičnog oblika koji daju graf umesto greške |
+| `datasource_json/tests/test_json_datasource.py` | JSON plugin: platforma ga pronalazi kroz `entry_points` i učitava graf kroz njega, filter poredi tipove koje je plugin dao, čitanje fajla (UTF-8, BOM, opcioni ključevi), poruka za svaku grešku, i demo podaci (više od 200 čvorova, jedan acikličan, jedan cikličan, isti kao što ih skripta generiše) |
+| `datasource_json/tests/graph_checks.py` | pomoćne funkcije: grane po id-evima krajeva, čvor po atributu, i da li graf ima ciklus |
 
 ```shell
-./test.sh                                       # reinstalacija komponenti + svi testovi
-./test.sh -v                                    # isto, uz ime svakog testa
-python -m unittest discover -s platform/tests   # samo testovi, bez reinstalacije
+./test.sh                                              # reinstalacija komponenti + svi testovi
+./test.sh -v                                           # isto, uz ime svakog testa
+python -m unittest discover -s platform/tests          # samo testovi platforme, bez reinstalacije
+python -m unittest discover -s datasource_json/tests   # samo testovi JSON plugin-a
 ```
+
+`test.sh` pokreće svaki folder sa testovima u posebnom procesu, jer testovi import-uju pomoćne
+module iz svog foldera po imenu. Pokreću se svi folderi, a rezultat je neuspeh ako padne bilo koji.
 
 Test označen sa `@unittest.expectedFailure` opisuje poznat bag i ima komentar koji ga imenuje.
 Rezultat takvih testova unittest prijavljuje kao `expected failures=N`, i to se računa kao
