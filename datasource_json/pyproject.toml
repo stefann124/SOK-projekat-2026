@@ -1,0 +1,25 @@
+[build-system]
+# setuptools>=61 je minimum za [project] tabelu i [tool.setuptools.packages.find]
+# u pyproject.toml; >=64 zbog ispravnog editable mehanizma nad namespace paketima.
+requires = ["setuptools>=64", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "graph-explorer-datasource-json"
+version = "0.1"
+description = "Graph Explorer data source plugin — gradi graf iz proizvoljnog JSON dokumenta."
+dependencies = [
+    "graph-explorer-api==0.1",
+]
+
+# Registracija plugina: platforma ga otkriva preko ove grupe, bez ijednog importa.
+[project.entry-points."graph_explorer.datasource"]
+datasource_json = "graph_explorer.datasource.json.datasource:JsonDataSource"
+
+# `graph_explorer` i `graph_explorer.datasource` su PEP 420 namespace paketi (nemaju
+# __init__.py) — drugi (`graph_explorer.datasource`) ga deli sa XML pluginom.
+# `include` je OBAVEZAN: bez njega bi i `build/`, `tests/` i `tools/` bili spakovani kao paketi.
+# Demo podaci (`data/`) se ne instaliraju, korisnik bira putanju do fajla.
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["graph_explorer*"]
