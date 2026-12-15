@@ -14,6 +14,13 @@ DEFAULT_REF_KEY = "@ref"
 # as text, which would make `born < 2000-01-01` compare lexicographically (spec 2.1).
 ISO_DATE_LENGTH = len("YYYY-MM-DD")
 
+# What a key of an object turns into, recorded in the first pass and settled in the second.
+VALUE = "value"        # a number or a boolean: an attribute as it is
+TEXT = "text"          # a string: an edge if it names a declared id, an attribute otherwise
+VALUES = "values"      # the plain values of an array: edges to the ids, one attribute for the rest
+CHILD = "child"        # a nested object: an edge to the node built for it
+REFERENCE = "ref"      # `{"@ref": ...}`: an edge to the node that declares the id
+
 
 class JsonGraphParser(object):
     """
@@ -26,7 +33,12 @@ class JsonGraphParser(object):
 
     Parsing runs in two passes because a reference may point forward, to an object
     that appears later in the document: the first pass creates the nodes and records
-    every candidate reference, the second resolves them into edges.
+    what every key turns into, the second resolves the references into edges.
+
+    The second pass adds every attribute and every edge, not only the references, in the
+    order the first one recorded them. A node therefore keeps the order of its keys in the
+    document, whether a key turned out to be a reference or not. Adding the rest right
+    away would put every string, which has to wait for the second pass, after every number.
     """
 
     def __init__(self, id_key: str = DEFAULT_ID_KEY, ref_key: str = DEFAULT_REF_KEY):
@@ -57,14 +69,9 @@ class JsonGraphParser(object):
         # Ids the document declares more than once. Both objects are kept, as separate
         # nodes; what cannot be kept is the meaning of a reference to such an id.
         self.__ambiguous = set()
-        # (source, key, target id) for `{"@ref": ...}`, resolved in the second pass.
-        self.__references: List[Tuple[Node, str, str]] = []
-        # (owner, key, text) for plain strings, which become either an edge or an
-        # attribute depending on whether the text matches an id declared anywhere.
-        self.__candidates: List[Tuple[Node, str, str]] = []
-        # (owner, key, values) for the plain values of an array. The same question as
-        # above for every string in it, and whatever stays is one joined attribute.
-        self.__collections: List[Tuple[Node, str, List[Any]]] = []
+        # (kind, owner, key, payload) for every key of every object, in document order.
+        # The kinds are the constants at the top of this module.
+        self.__entries: List[Tuple[str, Node, str, Any]] = []
 
         self.__roots(document, graph)
 
@@ -98,7 +105,7 @@ class JsonGraphParser(object):
         # An explicit reference marker is a pointer, not an object of its own.
         if self.__ref_key in value:
             if parent is not None:
-                self.__references.append((parent, label, str(value[self.__ref_key])))
+                self.__entries.append((REFERENCE, parent, label, str(value[self.__ref_key])))
             return None
 
         node = Node(self.__node_id(value))
@@ -113,7 +120,7 @@ class JsonGraphParser(object):
                 self.__declared[identifier] = node
 
         if parent is not None:
-            graph.add_edge(Edge(parent, node, directed=True, attributes={"label": label}))
+            self.__entries.append((CHILD, parent, label, node))
 
         for key, item in value.items():
             if key == self.__id_key:
@@ -128,18 +135,18 @@ class JsonGraphParser(object):
         elif isinstance(item, list):
             values = self.__flatten(item, node, key, graph)
             if values:
-                # Deferred like a single string is: an array of ids is how JSON says
-                # that something relates to several things, so every string in it is a
-                # reference until the whole document says otherwise.
-                self.__collections.append((node, key, values))
+                # Like a single string: an array of ids is how JSON says that something
+                # relates to several things, so every string in it is a reference until
+                # the whole document says otherwise.
+                self.__entries.append((VALUES, node, key, values))
         elif isinstance(item, str):
-            # Deferred: it is an edge if it names a declared id, an attribute otherwise.
-            self.__candidates.append((node, key, item))
+            # An edge if it names a declared id, an attribute otherwise.
+            self.__entries.append((TEXT, node, key, item))
         elif item is None:
             # The model has no null, and an absent attribute says the same thing.
             pass
         else:
-            node.set_attribute(key, item)
+            self.__entries.append((VALUE, node, key, item))
 
     def __flatten(self, items: List[Any], node: Node, key: str, graph: Graph) -> List[Any]:
         """
@@ -175,33 +182,48 @@ class JsonGraphParser(object):
         return values
 
     def __resolve(self, graph: Graph):
-        for source, label, target_id in self.__references:
-            target = self.__target(target_id)
-            if target is None:
-                raise ValueError(
-                    f"Reference '{self.__ref_key}: {target_id}' does not match any "
-                    f"'{self.__id_key}' declared in the document."
-                )
-            graph.add_edge(Edge(source, target, directed=True, attributes={"label": label}))
+        """
+        Adds the attributes and edges recorded in the first pass, in the order they were
+        recorded, now that every declared id is known.
 
-        for owner, key, text in self.__candidates:
-            target = self.__target(text)
-            if target is not None:
-                graph.add_edge(Edge(owner, target, directed=True, attributes={"label": key}))
-            else:
-                owner.set_attribute(key, self.__typed(text))
-
-        for owner, key, values in self.__collections:
-            remaining: List[Any] = []
-            for value in values:
-                target = self.__target(value) if isinstance(value, str) else None
+        :param graph: The graph being built.
+        :type graph: Graph
+        :raises ValueError: If a `{"@ref": ...}` names no declared id, or a reference names
+            an id declared more than once.
+        """
+        for kind, owner, key, payload in self.__entries:
+            if kind == VALUE:
+                owner.set_attribute(key, payload)
+            elif kind == CHILD:
+                self.__connect(graph, owner, payload, key)
+            elif kind == REFERENCE:
+                target = self.__target(payload)
+                if target is None:
+                    raise ValueError(
+                        f"Reference '{self.__ref_key}: {payload}' does not match any "
+                        f"'{self.__id_key}' declared in the document."
+                    )
+                self.__connect(graph, owner, target, key)
+            elif kind == TEXT:
+                target = self.__target(payload)
                 if target is not None:
-                    graph.add_edge(Edge(owner, target, directed=True,
-                                        attributes={"label": key}))
+                    self.__connect(graph, owner, target, key)
                 else:
-                    remaining.append(value)
-            if remaining:
-                owner.set_attribute(key, self.__joined(remaining))
+                    owner.set_attribute(key, self.__typed(payload))
+            else:
+                remaining: List[Any] = []
+                for value in payload:
+                    target = self.__target(value) if isinstance(value, str) else None
+                    if target is not None:
+                        self.__connect(graph, owner, target, key)
+                    else:
+                        remaining.append(value)
+                if remaining:
+                    owner.set_attribute(key, self.__joined(remaining))
+
+    @staticmethod
+    def __connect(graph: Graph, source: Node, target: Node, label: str):
+        graph.add_edge(Edge(source, target, directed=True, attributes={"label": label}))
 
     def __target(self, identifier: str) -> Node:
         """

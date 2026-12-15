@@ -201,6 +201,8 @@ Ako se pošalju prazni, važe podrazumevani.
   Ostali tekst ostaje `str`.
 - **Grana** vodi od objekta ka objektu koji on sadrži ili na koji pokazuje, i nosi atribut
   `label` sa ključem pod kojim je taj objekat ili referenca zapisan.
+- **Redosled.** Atributi i grane čvora prate redosled ključeva u dokumentu, iako se string (koji
+  može biti referenca) razrešava tek u drugom prolazu.
 - **Dva objekta sa istim `@id`-om** ostaju dva čvora (drugi dobija sufiks), jer bi ih spajanje
   izgubilo jedan. Referenca na takav id je greška, jer ne imenuje jedan čvor.
 - **Bilo koji ispravan JSON** daje graf: niz na korenu daje čvor za svaki objekat, niz u nizu se
