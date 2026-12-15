@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    {% load static %}
+    <link rel="stylesheet" href="{% static 'style.css' %}"/>
+    <title>{{ title }}</title>
+    {% block head_content %}{% endblock %}
+</head>
+<body>
+<div class="page">
+    <div class="header">
+        <a class="brand" href="{% url 'index' %}">Graph Explorer</a>
+        <span class="plugins">
+            data sources: {{ data_sources|length }} &middot; visualizers: {{ visualizers|length }}
+        </span>
+    </div>
+    <div class="content">
+        {% block content %}{% endblock %}
+    </div>
+</div>
+</body>
+</html>

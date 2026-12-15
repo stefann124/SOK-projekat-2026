@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=64", "wheel"]
+build-backend = "setuptools.build_meta"
+
+# Deklaracija zavisnosti web aplikacije (spec, tačka 1: `graph_explorer` zavisi od platforme
+# i plugin-a). Aplikacija se POKREĆE preko `manage.py`, ne instalira se kao komponenta, pa
+# nije u listi komponenti u `install.sh`. Svaki nov plugin se dodaje ovde u svom issue-u.
+#
+# `injector` je naveden iako ga platforma već povlači, jer ga `webapp/apps.py` sam import-uje:
+# tamo se platforma sklapa.
+[project]
+name = "graph-explorer-web"
+version = "0.1"
+description = "Graph Explorer Django web aplikacija."
+dependencies = [
+    "graph-explorer-platform==0.1",
+    "graph-explorer-datasource-json==0.1",
+    "injector>=0.21",
+    "Django>=5.2",
+]

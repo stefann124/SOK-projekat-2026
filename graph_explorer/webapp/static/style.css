@@ -1,0 +1,124 @@
+body {
+    font-family: system-ui, sans-serif;
+    margin: 0;
+    background: #f4f5f7;
+    color: #1c1e21;
+}
+
+.page {
+    max-width: 1000px;
+    margin: 0 auto;
+    padding: 0 16px 40px;
+}
+
+.header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    padding: 16px 0;
+    border-bottom: 1px solid #d0d3d8;
+    margin-bottom: 20px;
+}
+
+.brand {
+    font-size: 20px;
+    font-weight: 600;
+    text-decoration: none;
+    color: #1c1e21;
+}
+
+.plugins {
+    font-size: 13px;
+    color: #666b73;
+}
+
+.panel {
+    background: #fff;
+    border: 1px solid #d0d3d8;
+    border-radius: 6px;
+    padding: 16px 20px;
+    margin-bottom: 16px;
+}
+
+.panel h2 {
+    margin: 0 0 12px;
+    font-size: 15px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #666b73;
+}
+
+label {
+    display: block;
+    margin: 10px 0;
+    font-size: 13px;
+    color: #666b73;
+}
+
+input[type="text"], select {
+    display: block;
+    margin-top: 4px;
+    padding: 6px 8px;
+    border: 1px solid #c3c7cd;
+    border-radius: 4px;
+    font-size: 14px;
+    max-width: 100%;
+}
+
+button {
+    padding: 7px 14px;
+    border: 0;
+    border-radius: 4px;
+    background: #2f6feb;
+    color: #fff;
+    font-size: 14px;
+    cursor: pointer;
+}
+
+button.secondary {
+    padding: 4px 10px;
+    background: #fff;
+    color: #9c2620;
+    border: 1px solid #f2b8b5;
+    font-size: 13px;
+}
+
+/* A form that is only a button, sitting in a line of text. */
+form.inline {
+    display: inline;
+}
+
+.meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 13px;
+    color: #666b73;
+    margin-bottom: 10px;
+}
+
+.text-view {
+    max-height: 520px;
+    overflow: auto;
+    background: #fbfbfc;
+    border: 1px solid #e3e5e8;
+    border-radius: 4px;
+    padding: 12px;
+    font-size: 12.5px;
+    line-height: 1.5;
+}
+
+.empty {
+    color: #888d94;
+    font-style: italic;
+}
+
+.error {
+    background: #fdeceb;
+    border: 1px solid #f2b8b5;
+    border-radius: 4px;
+    padding: 10px 14px;
+    color: #9c2620;
+    font-size: 14px;
+}

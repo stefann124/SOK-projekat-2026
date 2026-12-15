@@ -12,10 +12,16 @@
 # procesu delila jedan sys.path i mogla da učitaju tuđi modul istog imena. Rezultat je neuspeh
 # ako padne bilo koji folder, ali se pokreću svi, da se vidi sve što ne radi.
 #
-# Dodatni argumenti se prosleđuju unittest-u, npr. ./test.sh -v
+# Posle njih idu testovi Django aplikacije (graph_explorer/webapp/tests.py), preko Django-ovog
+# test runner-a, jer traže podešen Django i test bazu za sesije.
+#
+# Dodatni argumenti se prosleđuju unittest-u, npr. ./test.sh -v. Django-ov runner ih ne dobija,
+# jer drugačije čita iste opcije (kod njega -v traži broj).
 
 set -euo pipefail
 cd "$(dirname "$0")"
+
+DJANGO_PROJECT=graph_explorer
 
 # Isti redosled kao u install.sh. Komponenta koja još nema testove se preskače.
 TEST_DIRS=(
@@ -34,6 +40,11 @@ for tests in "${TEST_DIRS[@]}"; do
   echo "== Testovi: $tests =="
   python -m unittest discover -s "$tests" "$@" || failed+=("$tests")
 done
+
+if [ -f "$DJANGO_PROJECT/manage.py" ]; then
+  echo "== Testovi: web aplikacija ($DJANGO_PROJECT/webapp) =="
+  (cd "$DJANGO_PROJECT" && python manage.py test webapp) || failed+=("$DJANGO_PROJECT/webapp")
+fi
 
 if [ ${#failed[@]} -gt 0 ]; then
   echo "== PALI: ${failed[*]} =="
