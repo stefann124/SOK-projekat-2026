@@ -3,6 +3,7 @@ from .graph_filter import COMPARATORS, Filter
 from .graph_query import GraphQuery, QueryError, induced_subgraph
 from .graph_search import Search
 from .plugin_recognition import PluginService
+from .text_view import GraphTextView
 from .workspace import Workspace
 from .workspace_service import WorkspaceService
 
@@ -18,4 +19,5 @@ __all__ = [
     "COMPARATORS",
     "Workspace",
     "WorkspaceService",
+    "GraphTextView",
 ]
