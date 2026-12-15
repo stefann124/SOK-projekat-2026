@@ -102,6 +102,25 @@ class TestMapping(unittest.TestCase):
         self.assertEqual(graph.get_node("p").get_attribute("grid"), "1, 2, 3")
         self.assertEqual(links(graph, "grid"), [("p", inner)])
 
+    def test_attributes_keep_the_order_of_the_document(self):
+        # A string waits for the second pass, since it may name an id. It still keeps its
+        # place among the numbers instead of following all of them.
+        for keys in (["type", "name", "population", "founded", "tags", "active"],
+                     ["population", "active", "tags", "founded", "name", "type"]):
+            with self.subTest(keys=keys):
+                values = {"type": "City", "name": "Novi Sad", "population": 368967,
+                          "founded": "1694-02-01", "tags": ["a", "b"], "active": True}
+                node = parse({key: values[key] for key in keys}).nodes[0]
+
+                self.assertEqual(list(node.attributes), keys)
+
+    def test_edges_keep_the_order_of_the_document(self):
+        graph = parse([{"@id": "a", "friend": "b", "child": {"x": 1}, "boss": {"@ref": "b"},
+                        "team": ["b"], "address": {"y": 2}}, {"@id": "b"}])
+
+        self.assertEqual([edge.get_attribute("label") for edge in graph.edges],
+                         ["friend", "child", "boss", "team", "address"])
+
     def test_the_graph_and_every_edge_are_directed(self):
         graph = parse({"@id": "a", "child": {"x": 1}, "self": "a"})
 
