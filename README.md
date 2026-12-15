@@ -97,6 +97,30 @@ python manage.py runserver
 > Django projekat se ne instalira kao komponenta, nego se pokreće preko `manage.py`. Njegov
 > `pyproject.toml` postoji da deklariše zavisnosti (platforma i plugin-i), po specifikaciji.
 
+Na stranici se bira instalirani data source plugin, unose parametri koje on traži
+(`get_parameters()`, za JSON je to `file_path`, npr. `datasource_json/data/registry_cyclic.json`
+sa punom putanjom) i učitava graf u aktivni workspace. Graf se za sada prikazuje kao uvučen tekst,
+a grafički prikazi dolaze sa visualizer plugin-ima i Main View-om.
+
+- **Sklapanje.** `WebAppConfig.ready()` (`webapp/apps.py`) je jedino mesto gde se platforma
+  sklapa: napravi injector iz `PlatformModule`, uzme jedan `GraphExplorer` i pokrene ga, pa se
+  plugin-i pronalaze jednom, na startu. View-ovi do platforme dolaze samo preko `explorer()` u
+  `webapp/views.py` i u njima nema logike koju bi platforma mogla da drži.
+- **Akcije.** Učitavanje i brisanje grafa su POST forme sa CSRF token-om, posle kojih sledi
+  redirect na stranicu, pa osvežavanje stranice ne ponavlja akciju. GET na `/load` i `/clear`
+  samo vraća na stranicu.
+- **Greške.** Ono što data source odbije (putanja do fajla koji ne postoji, neispravan dokument,
+  referenca na nepostojeći id) prikazuje se na stranici kao `<vrsta>: <poruka>`, a ne kao greška
+  servera. Graf koji je bio učitan ostaje, a ukucana putanja ostaje u polju da se ispravi.
+- **Tekst grafa.** Pravi ga `GraphTextView` iz platforme: čvor, ispod njega atributi, pa grane
+  (`<labela> -> <čvor>`, kod neusmerene grane `--`). Graf nije stablo, pa se svaki čvor razvije
+  jednom, a svaki kasniji dolazak do njega ispiše kao `(already shown)`. Tako cikličan graf ima
+  kraj, a ciklusi se i dalje vide. Koren je najpovezaniji čvor, a čvorovi do kojih se od njega ne
+  stiže dolaze posle, pod naslovom koji kaže koliko ih je.
+- **Imena.** Paket podešavanja je `config`, a aplikacija `webapp`. Ne smeju se zvati
+  `graph_explorer`, `api`, `platform` ni `datasource`, jer su to delovi deljenog namespace paketa
+  i aplikacija sa tim imenom bi ga zaklonila.
+
 ## Plugin-i
 
 Plugin je komponenta koja implementira jednu od apstrakcija iz `graph_explorer.api.services`.
@@ -280,9 +304,10 @@ html = explorer.render("simple")                # HTML trenutnog podgrafa
 ## Testovi
 
 Unit testovi su pisani sa `unittest`-om, po uzoru na `11-app/datasource-db/shop/db/test.py` sa
-vežbi. Testovi platforme su u `platform/tests/`, a testovi plugin-a u `tests/` foldera tog
-plugin-a. Ne instaliraju se sa komponentom, nego rade nad komponentama instaliranim u venv-u, isto
-kao aplikacija.
+vežbi. Testovi platforme su u `platform/tests/`, testovi plugin-a u `tests/` foldera tog
+plugin-a, a testovi web aplikacije u `graph_explorer/webapp/tests.py` (Django-ov `TestCase`). Ne
+instaliraju se sa komponentom, nego rade nad komponentama instaliranim u venv-u, isto kao
+aplikacija.
 
 | Fajl | Šta proverava |
 |---|---|
@@ -295,21 +320,26 @@ kao aplikacija.
 | `test_subgraph.py` | rezultat upita je indukovani podgraf sa kopijama čvorova i grana, zadržava smer, ne menja graf nad kojim se primenjuje, i to važi na svakoj vrsti grafa iz `graphs.py` |
 | `test_query_chain.py` | upiti jedan za drugim (G1 → G2 → G3): pretraga i filter u bilo kom redosledu, atribut koji je nestao sa svojim čvorovima, greška tipa posle upita koji su suzili graf, i vrednost koju dokument prihvata nije greška ni kad u podgrafu više nema njenog tipa |
 | `test_workspace.py` | workspace: učitavanje, lanac upita, uklanjanje upita iz sredine, `reset`, `clear`, neuspeo upit ne menja stanje, nezavisni workspace-i i `WorkspaceService` |
+| `test_text_view.py` | tekst grafa (`GraphTextView`): atributi i grane sa labelom, izbor korena i čvorovi do kojih se od njega ne stiže, ciklus i petlja kao `(already shown)`, svaki čvor razvijen tačno jednom na svakoj vrsti grafa iz `graphs.py`, neusmerena grana iz oba kraja ali ne nazad, i dugačak lanac bez udaranja u granicu rekurzije |
 | `graphs.py` | grafovi nad kojima testovi rade, napravljeni ručno |
 | `plugin_stubs.py` | Stub plugin-i (`StubDataSource`, `StubVisualizer`) koji pamte šta im je platforma dala, plugin-i koji greše na po jedan način, i `assemble()` koji sklapa platformu kroz `PlatformModule` sa `entry_points` koji vode do tih klasa, pa testovima ne treba nijedan instaliran plugin |
 | `datasource_json/tests/test_json_parser.py` | JSON parser: objekat, skalar, ugnježden objekat, niz i `null` (tabela gore), tipovi i datumi, reference stringom i sa `@ref` (i unapred, i na sebe), promenjeni `id_key`/`ref_key`, isti id na dva objekta, oba primera iz specifikacije (2.2 i 2.3.1), i dokumenti neobičnog oblika koji daju graf umesto greške |
 | `datasource_json/tests/test_json_datasource.py` | JSON plugin: platforma ga pronalazi kroz `entry_points` i učitava graf kroz njega, filter poredi tipove koje je plugin dao, čitanje fajla (UTF-8, BOM, opcioni ključevi), poruka za svaku grešku, i demo podaci (više od 200 čvorova, jedan acikličan, jedan cikličan, isti kao što ih skripta generiše) |
 | `datasource_json/tests/graph_checks.py` | pomoćne funkcije: grane po id-evima krajeva, čvor po atributu, i da li graf ima ciklus |
+| `graph_explorer/webapp/tests.py` | web aplikacija kroz Django-ov test klijent: plugin-i pronađeni na startu su na stranici, forma traži parametre data source-a, učitan dokument se prikazuje (i cikličan, svaki čvor tačno jednom), svaka greška učitavanja je poruka na stranici a ne 500, neuspeh ostavlja prethodni graf, brisanje grafa, GET ne menja ništa, i forme nose CSRF token koji ih propušta |
 
 ```shell
 ./test.sh                                              # reinstalacija komponenti + svi testovi
 ./test.sh -v                                           # isto, uz ime svakog testa
 python -m unittest discover -s platform/tests          # samo testovi platforme, bez reinstalacije
 python -m unittest discover -s datasource_json/tests   # samo testovi JSON plugin-a
+(cd graph_explorer && python manage.py test webapp)    # samo testovi web aplikacije
 ```
 
 `test.sh` pokreće svaki folder sa testovima u posebnom procesu, jer testovi import-uju pomoćne
-module iz svog foldera po imenu. Pokreću se svi folderi, a rezultat je neuspeh ako padne bilo koji.
+module iz svog foldera po imenu, a na kraju testove web aplikacije kroz `manage.py test`. Pokreće
+se sve, a rezultat je neuspeh ako padne bilo šta. Argumenti (`-v`) idu samo unittest-u, jer ih
+Django-ov runner čita drugačije.
 
 Test označen sa `@unittest.expectedFailure` opisuje poznat bag i ima komentar koji ga imenuje.
 Rezultat takvih testova unittest prijavljuje kao `expected failures=N`, i to se računa kao
