@@ -1,0 +1,80 @@
+{% extends "base.html" %}
+{% block content %}
+
+    {% if error %}
+        <p class="error" role="alert">{{ error }}</p>
+    {% endif %}
+
+    <section class="panel">
+        <h2>Data source</h2>
+        {% if data_sources %}
+            <form method="get" action="{% url 'index' %}">
+                <label>
+                    plugin
+                    <select name="datasource" onchange="this.form.submit()">
+                        {% for plugin in data_sources %}
+                            <option value="{{ plugin.identifier }}"
+                                    {% if plugin.identifier == selected.identifier %}selected{% endif %}>
+                                {{ plugin.name }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                </label>
+                <noscript><button type="submit">Choose</button></noscript>
+            </form>
+
+            <form method="post" action="{% url 'load' %}" id="load-form">
+                {% csrf_token %}
+                <input type="hidden" name="datasource" value="{{ selected.identifier }}"/>
+                {% for parameter in parameters %}
+                    <label>
+                        {{ parameter.name }}
+                        <input type="text" name="{{ parameter.name }}" value="{{ parameter.value }}"
+                               size="70" required/>
+                    </label>
+                {% endfor %}
+                <button type="submit">Load graph</button>
+            </form>
+        {% else %}
+            <p class="empty">No data source plugin is installed.</p>
+        {% endif %}
+    </section>
+
+    <section class="panel">
+        <h2>Graph</h2>
+        {% if graph is not None %}
+            <div class="meta">
+                <span>
+                    {{ graph.nodes|length }} nodes, {{ graph.edges|length }} edges
+                    {% if source %}
+                        &middot; loaded with {{ source.name }}
+                        {% for name, value in loaded_with.items %}
+                            &middot; <code>{{ name }}</code> {{ value }}
+                        {% endfor %}
+                    {% endif %}
+                </span>
+                <form method="post" action="{% url 'clear' %}" class="inline">
+                    {% csrf_token %}
+                    <button type="submit" class="secondary">Clear</button>
+                </form>
+            </div>
+            <pre class="text-view">{{ text_view }}</pre>
+        {% else %}
+            <p class="empty">Nothing loaded yet.</p>
+        {% endif %}
+    </section>
+
+    <section class="panel">
+        <h2>Visualizers</h2>
+        {% if visualizers %}
+            <ul>
+                {% for plugin in visualizers %}
+                    <li>{{ plugin.name }} (<code>{{ plugin.identifier }}</code>)</li>
+                {% endfor %}
+            </ul>
+        {% else %}
+            <p class="empty">No visualizer plugin is installed yet.</p>
+        {% endif %}
+    </section>
+
+{% endblock %}
