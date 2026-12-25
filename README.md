@@ -100,7 +100,7 @@ python manage.py runserver
 Na stranici se bira instalirani data source plugin, unose parametri koje on traži
 (`get_parameters()`, za JSON je to `file_path`, npr. `datasource_json/data/registry_cyclic.json`
 sa punom putanjom) i učitava graf u aktivni workspace. Graf se za sada prikazuje kao uvučen tekst,
-a grafički prikazi dolaze sa visualizer plugin-ima i Main View-om.
+a instalirani visualizer plugin-i su samo navedeni. Njihov crtež dolazi na stranicu sa Main View-om.
 
 - **Sklapanje.** `WebAppConfig.ready()` (`webapp/apps.py`) je jedino mesto gde se platforma
   sklapa: napravi injector iz `PlatformModule`, uzme jedan `GraphExplorer` i pokrene ga, pa se
@@ -146,9 +146,9 @@ svoje vrste:
 [project.entry-points."graph_explorer.datasource"]
 datasource_json = "graph_explorer.datasource.json.datasource:JsonDataSource"
 
-# visualizer plugin
+# visualizer plugin (simple_visualizer/pyproject.toml)
 [project.entry-points."graph_explorer.visualizer"]
-simple = "graph_explorer.visualizer.simple.visualizer:SimpleVisualizer"
+simple_visualizer = "graph_explorer.visualizer.simple.visualizer:SimpleVisualizer"
 ```
 
 Levo je ime ulazne tačke, desno putanja do klase (`modul:Klasa`). `PluginService` iz
@@ -261,6 +261,47 @@ pa ponovno pokretanje daje iste fajlove:
 python datasource_json/tools/generate_data.py
 ```
 
+## Visualizer plugin-i
+
+Visualizer plugin od grafa pravi string sa SVG oznakama (spec 2.3). On određuje kako graf
+**izgleda**, a ne gde se šta nalazi: u oznakama nema koordinata, jer čvorove raspoređuje platforma.
+Zato je raspored isti za svaki visualizer, a dizajn je u plugin-u.
+
+### Ugovor o oznakama
+
+Platforma graf čita nazad iz oznaka, pa ih svaki visualizer piše na isti način:
+
+| Oznaka | Atributi | Značenje |
+|---|---|---|
+| `<g class="links">`, pa `<g class="nodes">` | | tim redom, da se čvorovi crtaju preko grana |
+| `<path class="link">`, po jedna za svaku granu | `data-source`, `data-target` | id-evi krajeva |
+| | `data-directed` | `true` ili `false`: da li grana dobija strelicu |
+| | `data-details` | tekst koji se prikazuje na prelazu mišem |
+| `<g class="node">`, po jedna za svaki čvor | `data-id`, `data-label` | id i naziv čvora |
+| | `data-details` | tekst koji se prikazuje na prelazu mišem |
+| | `data-width`, `data-height` | pravougaonik u koji raspored ne pušta druge čvorove |
+| element klase `node-shape`, tačno jedan u svakom čvoru | | oblik čvora, nacrtan oko koordinatnog početka |
+
+- Grana nema `d`, a čvor nema `transform`: njih računa platforma.
+- Nema `<svg>`, `<style>` ni `<script>`, jer je sav statički sadržaj u platformi. Plugin sme da ima
+  samo jinja2 template od kog pravi string.
+- Vrednosti dolaze iz korisnikovog dokumenta, pa moraju biti escape-ovane. Inače bi `<` pokvario
+  crtež, a `<script>` iz dokumenta bi se izvršio na stranici.
+
+Ugovor proverava `platform/tests/test_markup_contract.py`, nad **svakim** visualizer-om koji je
+instaliran. Nov plugin je time proveren čim se instalira, bez ijednog novog testa.
+
+### Simple (`simple_visualizer`)
+
+Čvor je krug sa jednim nazivom ispod (spec 2.3.1). Naziv bira `NodeLabeller` (v. "Naziv čvora"), a
+id i svi atributi su u `data-details`. Kod grane su tu njeni atributi i krajevi, sa nazivom i id-em
+(`Ana (p1) -> Novi Sad (c1)`, kod neusmerene `--`), jer id koji je napravio data source sam ne
+govori ništa.
+
+Jinja2 template se instalira u `templates/` virtuelnog okruženja (`[tool.setuptools.data-files]`) i
+odatle se čita preko `sys.prefix`, kao u `11-app` sa vežbi. Taj folder dele sve komponente, pa ime
+fajla nosi ime plugin-a: `simple-visualizer.html`.
+
 ## Pretraga i filtriranje
 
 Pretraga i filter sužavaju graf na **podgraf** (spec 2.1.2). Podgraf pravi platforma, u
@@ -322,7 +363,7 @@ explorer.parameters_of("datasource_json")       # parametri koje data source tra
 explorer.load("datasource_json",                # graf ide u aktivni workspace
               {"file_path": "datasource_json/data/registry_cyclic.json"})
 explorer.apply(Filter.parse("age > 30"))        # upit nad aktivnim workspace-om
-html = explorer.render("simple")                # HTML trenutnog podgrafa
+html = explorer.render("simple_visualizer")     # HTML trenutnog podgrafa
 ```
 
 - `PlatformModule` vezuje `PluginService` i `WorkspaceService` kao singleton-e: jedan injector ima
@@ -357,11 +398,14 @@ aplikacija.
 | `test_query_chain.py` | upiti jedan za drugim (G1 → G2 → G3): pretraga i filter u bilo kom redosledu, atribut koji je nestao sa svojim čvorovima, greška tipa posle upita koji su suzili graf, i vrednost koju dokument prihvata nije greška ni kad u podgrafu više nema njenog tipa |
 | `test_workspace.py` | workspace: učitavanje, lanac upita, uklanjanje upita iz sredine, `reset`, `clear`, neuspeo upit ne menja stanje, nezavisni workspace-i i `WorkspaceService` |
 | `test_text_view.py` | tekst grafa (`GraphTextView`): atributi i grane sa labelom, izbor korena i čvorovi do kojih se od njega ne stiže, ciklus i petlja kao `(already shown)`, svaki čvor razvijen tačno jednom na svakoj vrsti grafa iz `graphs.py`, neusmerena grana iz oba kraja ali ne nazad, i dugačak lanac bez udaranja u granicu rekurzije |
+| `test_markup_contract.py` | ugovor o oznakama (tabela gore) nad svakim **instaliranim** visualizer-om: redosled grupa, svaka grana i svaki čvor tačno jednom sa svojim atributima, jedan `node-shape` po čvoru, bez koordinata i statičkog sadržaja. Crta sve vrste grafa iz `graphs.py`, prazan graf, cikličan graf od 250 čvorova i graf čije vrednosti pokušavaju da ubace svoje oznake |
 | `graphs.py` | grafovi nad kojima testovi rade, napravljeni ručno |
-| `plugin_stubs.py` | Stub plugin-i (`StubDataSource`, `StubVisualizer`) koji pamte šta im je platforma dala, plugin-i koji greše na po jedan način, i `assemble()` koji sklapa platformu kroz `PlatformModule` sa `entry_points` koji vode do tih klasa, pa testovima ne treba nijedan instaliran plugin |
+| `markup.py` | čita oznake kao pregledač, da testovi pitaju za elemente i atribute a ne za tekst template-a |
+| `plugin_stubs.py` | Stub plugin-i (`StubDataSource`, `StubVisualizer`) koji pamte šta im je platforma dala, plugin-i koji greše na po jedan način, i `assemble()` koji sklapa platformu kroz `PlatformModule` sa `entry_points` koji vode do tih klasa, pa testovima komunikacije ne treba nijedan instaliran plugin |
 | `datasource_json/tests/test_json_parser.py` | JSON parser: objekat, skalar, ugnježden objekat, niz i `null` (tabela gore), tipovi i datumi, reference stringom i sa `@ref` (i unapred, i na sebe), promenjeni `id_key`/`ref_key`, isti id na dva objekta, oba primera iz specifikacije (2.2 i 2.3.1), i dokumenti neobičnog oblika koji daju graf umesto greške |
 | `datasource_json/tests/test_json_datasource.py` | JSON plugin: platforma ga pronalazi kroz `entry_points` i učitava graf kroz njega, filter poredi tipove koje je plugin dao, čitanje fajla (UTF-8, BOM, opcioni ključevi), poruka za svaku grešku, i demo podaci (više od 200 čvorova, jedan acikličan, jedan cikličan, isti kao što ih skripta generiše, adrese imenovane ulicom, a gradovi, firme i ljudi atributom `name`) |
 | `datasource_json/tests/graph_checks.py` | pomoćne funkcije: grane po id-evima krajeva, čvor po atributu, i da li graf ima ciklus |
+| `simple_visualizer/tests/test_simple_visualizer.py` | simple visualizer: platforma ga pronalazi kroz `entry_points` i njime crta trenutni podgraf, čvor je krug sa jednim nazivom ispod, naziv je onaj koji daje `NodeLabeller`, detalji čvora i grane, veličina pravougaonika, template na svom mestu u okruženju i greška kad ga nema |
 | `graph_explorer/webapp/tests.py` | web aplikacija kroz Django-ov test klijent: plugin-i pronađeni na startu su na stranici, forma traži parametre data source-a, učitan dokument se prikazuje (i cikličan, svaki čvor tačno jednom), svaka greška učitavanja je poruka na stranici a ne 500, neuspeh ostavlja prethodni graf, brisanje grafa, GET ne menja ništa, i forme nose CSRF token koji ih propušta |
 
 ```shell
@@ -369,6 +413,7 @@ aplikacija.
 ./test.sh -v                                           # isto, uz ime svakog testa
 python -m unittest discover -s platform/tests          # samo testovi platforme, bez reinstalacije
 python -m unittest discover -s datasource_json/tests   # samo testovi JSON plugin-a
+python -m unittest discover -s simple_visualizer/tests # samo testovi simple visualizer-a
 (cd graph_explorer && python manage.py test webapp)    # samo testovi web aplikacije
 ```
 

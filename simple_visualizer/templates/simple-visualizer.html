@@ -1,0 +1,19 @@
+{#
+  Simple visualizer (spec 2.3.1): a node is a circle with the one label that identifies it.
+
+  No coordinates: the platform places the nodes, so this file describes shape only. The links
+  come before the nodes so that the nodes are painted over them.
+#}
+<g class="links">
+{%- for edge in edges %}
+  <path class="link" data-source="{{ edge.source }}" data-target="{{ edge.target }}" data-directed="{{ edge.directed }}" data-details="{{ edge.details }}"></path>
+{%- endfor %}
+</g>
+<g class="nodes">
+{%- for node in nodes %}
+  <g class="node" data-id="{{ node.id }}" data-label="{{ node.label }}" data-details="{{ node.details }}" data-width="{{ node.width }}" data-height="{{ node.height }}">
+    <circle class="node-shape" r="{{ radius }}"></circle>
+    <text class="node-label" y="{{ label_offset }}">{{ node.label }}</text>
+  </g>
+{%- endfor %}
+</g>

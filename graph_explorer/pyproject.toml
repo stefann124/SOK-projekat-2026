@@ -15,6 +15,7 @@ description = "Graph Explorer Django web aplikacija."
 dependencies = [
     "graph-explorer-platform==0.1",
     "graph-explorer-datasource-json==0.1",
+    "graph-explorer-simple-visualizer==0.1",
     "injector>=0.21",
     "Django>=5.2",
 ]
