@@ -140,15 +140,19 @@ class TestNode(unittest.TestCase):
 
 class TestEdge(unittest.TestCase):
 
-    def details_of(self, directed: bool, attributes: dict = None) -> str:
+    def details_of(self, directed: bool, attributes: dict = None, source: Node = None) -> str:
         graph = Graph(directed=directed)
-        graph.add_edge(Edge(Node("p1"), Node("c1"), directed, attributes))
+        graph.add_edge(Edge(source or Node("p1"), Node("c1"), directed, attributes))
         [link] = Drawing(graph).of("link")
         return link["data-details"]
 
     def test_the_details_name_the_ends_and_the_direction(self):
         self.assertEqual(self.details_of(directed=True), "p1 -> c1")
         self.assertEqual(self.details_of(directed=False), "p1 -- c1")
+
+    def test_an_end_with_a_label_is_named_by_it_and_by_its_id(self):
+        self.assertEqual(self.details_of(directed=True, source=Node("p1", {"name": "Ana"})),
+                         "Ana (p1) -> c1")
 
     def test_the_details_list_the_attributes(self):
         self.assertEqual(self.details_of(True, {"label": "lives in", "since": date(2001, 5, 20)}),

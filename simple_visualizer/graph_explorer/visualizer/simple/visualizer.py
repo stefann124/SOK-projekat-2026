@@ -75,16 +75,16 @@ class SimpleVisualizer(VisualizerPlugin):
             template = Template(template_file.read(), autoescape=True)
 
         labeller = NodeLabeller(graph)
+        labels = {node.id: labeller.label(node) for node in graph.nodes}
         return template.render(
-            nodes=[self.__node_data(node, labeller) for node in graph.nodes],
-            edges=[self.__edge_data(edge) for edge in graph.edges],
+            nodes=[self.__node_data(node, labels[node.id]) for node in graph.nodes],
+            edges=[self.__edge_data(edge, labels) for edge in graph.edges],
             radius=NODE_RADIUS,
             label_offset=LABEL_OFFSET,
         )
 
     @classmethod
-    def __node_data(cls, node: Node, labeller: NodeLabeller) -> Dict[str, Any]:
-        label = labeller.label(node)
+    def __node_data(cls, node: Node, label: str) -> Dict[str, Any]:
         return {
             "id": node.id,
             "label": label,
@@ -94,13 +94,21 @@ class SimpleVisualizer(VisualizerPlugin):
         }
 
     @classmethod
-    def __edge_data(cls, edge: Edge) -> Dict[str, Any]:
+    def __edge_data(cls, edge: Edge, labels: Dict[str, str]) -> Dict[str, Any]:
+        source, target = (cls.__end(node, labels[node.id]) for node in (edge.source, edge.target))
         return {
             "source": edge.source.id,
             "target": edge.target.id,
             "directed": cls.__text(edge.directed),
-            "details": cls.__details(str(edge), edge.attributes),
+            "details": cls.__details(f"{source} {'->' if edge.directed else '--'} {target}",
+                                     edge.attributes),
         }
+
+    @staticmethod
+    def __end(node: Node, label: str) -> str:
+        # An id is often made up by the data source (`node_57`) and says nothing by itself,
+        # and two nodes can share a label, so the end of an edge is named by both.
+        return node.id if label == node.id else f"{label} ({node.id})"
 
     @classmethod
     def __details(cls, heading: str, attributes: Dict[str, Any]) -> str:

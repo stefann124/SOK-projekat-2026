@@ -294,8 +294,9 @@ instaliran. Nov plugin je time proveren čim se instalira, bez ijednog novog tes
 ### Simple (`simple_visualizer`)
 
 Čvor je krug sa jednim nazivom ispod (spec 2.3.1). Naziv bira `NodeLabeller` (v. "Naziv čvora"), a
-id i svi atributi su u `data-details`. Kod grane su tu njeni krajevi (`p1 -> c1`, neusmerena
-`p1 -- c1`) i atributi.
+id i svi atributi su u `data-details`. Kod grane su tu njeni atributi i krajevi, sa nazivom i id-em
+(`Ana (p1) -> Novi Sad (c1)`, kod neusmerene `--`), jer id koji je napravio data source sam ne
+govori ništa.
 
 Jinja2 template se instalira u `templates/` virtuelnog okruženja (`[tool.setuptools.data-files]`) i
 odatle se čita preko `sys.prefix`, kao u `11-app` sa vežbi. Taj folder dele sve komponente, pa ime
