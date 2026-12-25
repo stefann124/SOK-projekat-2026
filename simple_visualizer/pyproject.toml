@@ -1,0 +1,31 @@
+[build-system]
+# setuptools>=61 je minimum za [project] tabelu i [tool.setuptools.packages.find]
+# u pyproject.toml; >=64 zbog ispravnog editable mehanizma nad namespace paketima.
+requires = ["setuptools>=64", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "graph-explorer-simple-visualizer"
+version = "0.1"
+description = "Graph Explorer visualizer plugin — jednostavan prikaz: čvor je krug sa nazivom."
+dependencies = [
+    "graph-explorer-api==0.1",
+    "Jinja2>=3.1",
+]
+
+# Registracija plugina: platforma ga otkriva preko ove grupe, bez ijednog importa.
+[project.entry-points."graph_explorer.visualizer"]
+simple_visualizer = "graph_explorer.visualizer.simple.visualizer:SimpleVisualizer"
+
+# `graph_explorer` i `graph_explorer.visualizer` su PEP 420 namespace paketi (nemaju
+# __init__.py) — drugi (`graph_explorer.visualizer`) ga deli sa block visualizer-om.
+# `include` je OBAVEZAN: bez njega bi i `build/`, `tests/` i `templates/` bili spakovani kao paketi.
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["graph_explorer*"]
+
+# jinja2 template se posle `pip install` čita iz `sys.prefix/templates/` (obrazac iz
+# 11-app, `shop_tree_view.py`). Taj direktorijum je RAVAN i dele ga sve instalirane
+# komponente, pa ime fajla mora da nosi ime plugina da se ne sudari sa block-om.
+[tool.setuptools.data-files]
+templates = ["templates/*"]
