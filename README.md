@@ -19,7 +19,7 @@ funkcionalnostima.
 
 | Deo | Stefan Nalčić | Ivan Đuketić |
 |---|---|---|
-| `api` | model grafa | apstrakcije plugin-a, pravilo za naziv čvora, low-code visualizer API |
+| `api` | model grafa, pravilo za naziv čvora | apstrakcije plugin-a, low-code visualizer API |
 | `platform` | prepoznavanje plugin-a, `GraphExplorer` i sklapanje kroz DI | pretraga i filtriranje, workspace-i, CLI |
 | plugin-i | `datasource_json`, `simple_visualizer` | `datasource_xml`, `block_visualizer` |
 | `graph_explorer` | Django aplikacija, Main View, Bird View, smer grana, kontrole layout-a, tabovi workspace-a | Tree View, fokus na sva tri prikaza, traka za pretragu i filter, terminal |
@@ -164,6 +164,39 @@ Učitavanje se prekida porukom koja imenuje plugin kad:
 
 Kad nijedan plugin nije instaliran, to nije greška, nego su liste prazne. Nepoznat identifikator
 daje `KeyError` sa spiskom dostupnih.
+
+### Naziv čvora
+
+Visualizer na čvoru ispisuje nešto što ga određuje (spec 2.3.1), a dokument iz kog je čvor nastao
+vidi prvi put. Zato je pravilo za naziv na jednom mestu, u `api`-ju od kog svaki visualizer već
+zavisi, pa isti čvor ima isti naziv u svakom od njih:
+
+```python
+from graph_explorer.api.services import NodeLabeller
+
+labeller = NodeLabeller(graph, max_length=24)   # jednom pročita ceo graf
+labeller.label(node)                            # naziv jednog čvora
+```
+
+Naziv je prvo što postoji od ovoga:
+
+1. atribut `name`, `label` ili `title`, tim redom;
+2. tekstualni atribut čije se vrednosti **najviše razlikuju** od čvora do čvora: broj različitih
+   vrednosti kroz broj čvorova koji taj atribut imaju, najmanje 0.5. Kad se dva atributa
+   razlikuju jednako, važi onaj koji je u dokumentu prvi;
+3. id čvora, koji je uvek jedinstven.
+
+U demo podacima gradovi, firme i ljudi imaju `name`. Adrese ga nemaju, pa ih imenuje `street` (135
+različitih vrednosti na 140 adresa), a ne `type`, koji imaju svi čvorovi (5 vrednosti na 306).
+Koren dokumenta ima samo `type` i datum, pa mu ostaje id.
+
+Razlike se mere nad grafom koji visualizer dobije, a to je podgraf posle primenjenih upita. Kad
+upit ostavi samo jednu adresu, i `type` i `street` imaju po jednu vrednost na jednom čvoru, pa
+naziv postaje `Address`, jer je `type` u dokumentu prvi. Atribut `name` od toga ne zavisi.
+
+Broj, datum i `true`/`false` nikad nisu naziv, ni kad su različiti na svakom čvoru. Naziv duži od
+`max_length` se skraćuje i završava sa `…`. Tu dužinu zadaje visualizer, jer u krug i u blok ne
+staje isto teksta.
 
 ## Data source plugin-i
 
@@ -315,6 +348,7 @@ aplikacija.
 |---|---|
 | `test_graph.py` | model grafa: jedan čvor po id-u, smer grafa i grana, tipovi vrednosti, brisanje čvora, jednakost grana, i da model drži svaku vrstu grafa iz spec 3.6 (povezan i nepovezan, cikličan i acikličan, usmeren i neusmeren) |
 | `test_plugin_abstractions.py` | apstrakcije plugin-a: koje metode svaka zahteva, da klasa kojoj fali metoda ne može da se instancira, i da `api` ne import-uje ništa iz platforme ni iz plugin-a |
+| `test_node_labeller.py` | naziv čvora (`NodeLabeller`): redosled `name`, `label`, `title`, izbor atributa čije se vrednosti najviše razlikuju i prag od 0.5, broj, datum i `true`/`false` nikad nisu naziv, id kad ništa ne razlikuje čvor, skraćivanje na `max_length` i odbijanje dužine koja nema smisla |
 | `test_composition.py` | sklapanje platforme: servisi su singleton-i unutar jednog injector-a, dva injector-a ne dele ništa, platforma se sklapa bez web framework-a, i `GraphExplorer` radi samo nad aktivnim workspace-om |
 | `test_plugin_communication.py` | komunikacija platforme sa plugin-ima preko Stub objekata oba tipa (spec 3.6): parametri koje data source traži stižu do `load`, a graf koji vrati ostaje u aktivnom workspace-u; visualizer dobija trenutni podgraf posle upita, ne učitani graf; plugin se bira po identifier-u, a nepoznat je `KeyError` sa spiskom dostupnih; plugin pogrešnog tipa i dva plugin-a sa istim identifier-om se odbijaju; greška plugin-a stiže do pozivaoca i ne menja workspace |
 | `test_search.py` | pretraga: pogodak u nazivu ili vrednosti atributa bez obzira na veličinu slova, broj i datum kao tekst, id čvora i atributi grana se ne pretražuju, prazan upit se odbija |
@@ -326,7 +360,7 @@ aplikacija.
 | `graphs.py` | grafovi nad kojima testovi rade, napravljeni ručno |
 | `plugin_stubs.py` | Stub plugin-i (`StubDataSource`, `StubVisualizer`) koji pamte šta im je platforma dala, plugin-i koji greše na po jedan način, i `assemble()` koji sklapa platformu kroz `PlatformModule` sa `entry_points` koji vode do tih klasa, pa testovima ne treba nijedan instaliran plugin |
 | `datasource_json/tests/test_json_parser.py` | JSON parser: objekat, skalar, ugnježden objekat, niz i `null` (tabela gore), tipovi i datumi, reference stringom i sa `@ref` (i unapred, i na sebe), promenjeni `id_key`/`ref_key`, isti id na dva objekta, oba primera iz specifikacije (2.2 i 2.3.1), i dokumenti neobičnog oblika koji daju graf umesto greške |
-| `datasource_json/tests/test_json_datasource.py` | JSON plugin: platforma ga pronalazi kroz `entry_points` i učitava graf kroz njega, filter poredi tipove koje je plugin dao, čitanje fajla (UTF-8, BOM, opcioni ključevi), poruka za svaku grešku, i demo podaci (više od 200 čvorova, jedan acikličan, jedan cikličan, isti kao što ih skripta generiše) |
+| `datasource_json/tests/test_json_datasource.py` | JSON plugin: platforma ga pronalazi kroz `entry_points` i učitava graf kroz njega, filter poredi tipove koje je plugin dao, čitanje fajla (UTF-8, BOM, opcioni ključevi), poruka za svaku grešku, i demo podaci (više od 200 čvorova, jedan acikličan, jedan cikličan, isti kao što ih skripta generiše, adrese imenovane ulicom, a gradovi, firme i ljudi atributom `name`) |
 | `datasource_json/tests/graph_checks.py` | pomoćne funkcije: grane po id-evima krajeva, čvor po atributu, i da li graf ima ciklus |
 | `graph_explorer/webapp/tests.py` | web aplikacija kroz Django-ov test klijent: plugin-i pronađeni na startu su na stranici, forma traži parametre data source-a, učitan dokument se prikazuje (i cikličan, svaki čvor tačno jednom), svaka greška učitavanja je poruka na stranici a ne 500, neuspeh ostavlja prethodni graf, brisanje grafa, GET ne menja ništa, i forme nose CSRF token koji ih propušta |
 

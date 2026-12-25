@@ -9,7 +9,7 @@ from importlib.metadata import entry_points
 from injector import Injector
 
 from graph_explorer.api.model import Graph
-from graph_explorer.api.services import DataSourcePlugin
+from graph_explorer.api.services import DataSourcePlugin, NodeLabeller
 from graph_explorer.datasource.json import JsonDataSource
 from graph_explorer.platform.composition import GraphExplorer, PlatformModule
 from graph_explorer.platform.use_cases import Filter
@@ -216,6 +216,18 @@ class TestDemoData(unittest.TestCase):
         self.assertEqual(sorted(node.id for node in self.cyclic.nodes),
                          sorted(node.id for node in self.acyclic.nodes))
         self.assertGreater(len(self.cyclic.edges), len(self.acyclic.edges))
+
+    def test_the_nodes_are_named_by_what_tells_them_apart(self):
+        # Addresses have no `name`, so the labeller has to find their `street`. The registry
+        # has only its `type`, which every node carries, and falls back to its id.
+        named_by = {"City": "name", "Company": "name", "Person": "name", "Address": "street"}
+        for document, graph in (("acyclic", self.acyclic), ("cyclic", self.cyclic)):
+            labeller = NodeLabeller(graph, max_length=100)
+            for node in graph.nodes:
+                with self.subTest(document=document, node=node.id):
+                    attribute = named_by.get(node.get_attribute("type"))
+                    expected = node.get_attribute(attribute) if attribute else node.id
+                    self.assertEqual(labeller.label(node), expected)
 
     def test_the_generator_writes_these_same_documents(self):
         # The seed is fixed, so the files in the repository are what the script produces.
