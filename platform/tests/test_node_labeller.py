@@ -58,8 +58,9 @@ class TestConventionalNames(unittest.TestCase):
     def test_a_name_that_is_not_text_is_not_a_name(self):
         self.assertEqual(labels(graph_of({"name": 7, "title": "Seven"})), ["Seven"])
 
-    def test_the_spaces_around_a_name_are_dropped(self):
-        self.assertEqual(labels(graph_of({"name": "  Novi Sad\n"})), ["Novi Sad"])
+    def test_a_name_is_one_line_without_extra_spaces(self):
+        # The way an indented XML document writes a longer text.
+        self.assertEqual(labels(graph_of({"name": "\n    Novi\n    Sad\n  "})), ["Novi Sad"])
 
 
 class TestMostDistinctAttribute(unittest.TestCase):
@@ -82,6 +83,13 @@ class TestMostDistinctAttribute(unittest.TestCase):
     def test_of_two_equally_distinct_the_first_written_wins(self):
         graph = graph_of({"code": "a1", "street": "x"}, {"code": "b2", "street": "y"})
         self.assertEqual(labels(graph), ["a1", "b2"])
+
+    def test_a_node_left_alone_keeps_the_name_it_had_among_the_others(self):
+        # What a filter leaves. On one node every attribute is as distinct as it can be.
+        address = {"type": "Address", "street": "1 Main"}
+        self.assertEqual(labels(graph_of(address)), ["1 Main"])
+        self.assertEqual(labels(graph_of(address, {"type": "City", "name": "Novi Sad"})),
+                         ["1 Main", "Novi Sad"])
 
     def test_only_the_nodes_that_carry_an_attribute_count(self):
         # Two streets on two addresses, among many nodes that have none.
@@ -110,8 +118,13 @@ class TestId(unittest.TestCase):
         self.assertEqual(labels(graph_of({})), ["n0"])
 
     def test_an_attribute_shared_by_every_node_names_none_of_them(self):
-        self.assertEqual(labels(graph_of({"type": "City"}, {"type": "City"}, {"type": "City"})),
+        self.assertEqual(labels(graph_of(*({"country": "Serbia"} for _ in range(3)))),
                          ["n0", "n1", "n2"])
+
+    def test_the_kind_of_a_node_is_never_its_name(self):
+        for key in ("type", "kind", "category"):
+            with self.subTest(key=key):
+                self.assertEqual(labels(graph_of({key: "City"}, {key: "Person"})), ["n0", "n1"])
 
     def test_numbers_dates_and_booleans_are_never_labels(self):
         # Every value is distinct, so only their type keeps them out.

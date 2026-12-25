@@ -229,6 +229,15 @@ class TestDemoData(unittest.TestCase):
                     expected = node.get_attribute(attribute) if attribute else node.id
                     self.assertEqual(labeller.label(node), expected)
 
+    def test_an_address_that_a_filter_leaves_alone_keeps_its_name(self):
+        [address] = [node for node in self.cyclic.nodes if node.id == "address_0"]
+        street = address.get_attribute("street")
+
+        left = Filter.parse(f"street == {street}").apply(self.cyclic)
+
+        self.assertEqual([node.id for node in left.nodes], ["address_0"])
+        self.assertEqual(NodeLabeller(left).label(left.nodes[0]), street)
+
     def test_the_generator_writes_these_same_documents(self):
         # The seed is fixed, so the files in the repository are what the script produces.
         script = os.path.join(COMPONENT, "tools", "generate_data.py")

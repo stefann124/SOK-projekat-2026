@@ -5,9 +5,14 @@ from graph_explorer.api.model import Graph, Node
 # The conventional keys for a node's own name, tried in this order.
 NAME_ATTRIBUTES = ("name", "label", "title")
 
+# The conventional keys for what sort of thing a node is. Never its name, however much the
+# values differ: once a filter leaves a single address, its `type` is as distinct as its
+# `street`, and the address would be named "Address".
+KIND_ATTRIBUTES = ("type", "kind", "category")
+
 # The share of distinct values from which an attribute counts as naming its node.
-# `street`, with 135 values across 140 addresses, does. `type`, with 5 values across a
-# whole document of 306 nodes, does not.
+# `street`, with 135 values across 140 addresses, does. `department`, with 5 values across
+# 15 companies, does not.
 MIN_DISTINCTNESS = 0.5
 
 # A long label runs over the neighbouring nodes. The whole value belongs in the details a
@@ -31,7 +36,8 @@ class NodeLabeller(object):
     1. the conventional name keys: `name`, `label`, `title`
     2. the string attribute whose values vary most across the graph. What identifies a
        node is not the key but a value that is the node's own (spec 2.3.1), and this finds
-       such a value under any key
+       such a value under any key except `type`, `kind` and `category`, which say what sort
+       of node it is and not which one
     3. the id of the node, which is unique by definition
 
     Only strings are names. A number or a date can be just as distinct, but `21000` says
@@ -104,19 +110,20 @@ class NodeLabeller(object):
     @staticmethod
     def __text_of(value) -> Optional[str]:
         """
-        :return: The value without the spaces around it, or None if it is not a string or
-            there is nothing else in it.
+        :return: The value on one line, with the spaces around it dropped and those inside
+            it, line breaks included, made single. None if it is not a string or has
+            nothing but spaces in it.
         :rtype: Optional[str]
         """
         if not isinstance(value, str):
             return None
-        return value.strip() or None
+        return " ".join(value.split()) or None
 
     @classmethod
     def __measure_distinctness(cls, graph: Graph) -> Dict[str, float]:
         """
-        Measures how far each string attribute tells the nodes apart: its distinct values
-        over the nodes that carry it. Nodes without the attribute do not count, since a
+        Measures how far each string attribute that can name a node tells the nodes apart:
+        its distinct values over the nodes that carry it. Nodes without the attribute do not count, since a
         `street` names addresses however few of the nodes are addresses.
 
         :param graph: The graph to measure.
@@ -129,7 +136,7 @@ class NodeLabeller(object):
         for node in graph.nodes:
             for name, value in node.attributes.items():
                 text = cls.__text_of(value)
-                if text:
+                if text and name not in KIND_ATTRIBUTES:
                     values.setdefault(name, set()).add(text)
                     carriers[name] = carriers.get(name, 0) + 1
         return {name: len(seen) / carriers[name] for name, seen in values.items()}

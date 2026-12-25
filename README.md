@@ -183,20 +183,21 @@ Naziv je prvo što postoji od ovoga:
 1. atribut `name`, `label` ili `title`, tim redom;
 2. tekstualni atribut čije se vrednosti **najviše razlikuju** od čvora do čvora: broj različitih
    vrednosti kroz broj čvorova koji taj atribut imaju, najmanje 0.5. Kad se dva atributa
-   razlikuju jednako, važi onaj koji je u dokumentu prvi;
+   razlikuju jednako, važi onaj koji je u dokumentu prvi. `type`, `kind` i `category` se ne
+   gledaju, jer kažu koje je vrste čvor, a ne koji je;
 3. id čvora, koji je uvek jedinstven.
 
 U demo podacima gradovi, firme i ljudi imaju `name`. Adrese ga nemaju, pa ih imenuje `street` (135
-različitih vrednosti na 140 adresa), a ne `type`, koji imaju svi čvorovi (5 vrednosti na 306).
-Koren dokumenta ima samo `type` i datum, pa mu ostaje id.
+različitih vrednosti na 140 adresa). Koren dokumenta ima samo `type` i datum, pa mu ostaje id.
 
 Razlike se mere nad grafom koji visualizer dobije, a to je podgraf posle primenjenih upita. Kad
-upit ostavi samo jednu adresu, i `type` i `street` imaju po jednu vrednost na jednom čvoru, pa
-naziv postaje `Address`, jer je `type` u dokumentu prvi. Atribut `name` od toga ne zavisi.
+upit ostavi samo jedan čvor, svi njegovi atributi se razlikuju jednako. Adresa i tada zadržava
+ulicu, jer se njen `type` ne gleda, ali čvor koji ispred ulice ima npr. `status` bio bi nazvan po
+njemu. Atribut `name` od upita ne zavisi.
 
-Broj, datum i `true`/`false` nikad nisu naziv, ni kad su različiti na svakom čvoru. Naziv duži od
-`max_length` se skraćuje i završava sa `…`. Tu dužinu zadaje visualizer, jer u krug i u blok ne
-staje isto teksta.
+Broj, datum i `true`/`false` nikad nisu naziv, ni kad su različiti na svakom čvoru. Tekst u više
+redova postaje naziv u jednom redu. Naziv duži od `max_length` se skraćuje i završava sa `…`. Tu
+dužinu zadaje visualizer, jer u krug i u blok ne staje isto teksta.
 
 ## Data source plugin-i
 
@@ -389,7 +390,7 @@ aplikacija.
 |---|---|
 | `test_graph.py` | model grafa: jedan čvor po id-u, smer grafa i grana, tipovi vrednosti, brisanje čvora, jednakost grana, i da model drži svaku vrstu grafa iz spec 3.6 (povezan i nepovezan, cikličan i acikličan, usmeren i neusmeren) |
 | `test_plugin_abstractions.py` | apstrakcije plugin-a: koje metode svaka zahteva, da klasa kojoj fali metoda ne može da se instancira, i da `api` ne import-uje ništa iz platforme ni iz plugin-a |
-| `test_node_labeller.py` | naziv čvora (`NodeLabeller`): redosled `name`, `label`, `title`, izbor atributa čije se vrednosti najviše razlikuju i prag od 0.5, broj, datum i `true`/`false` nikad nisu naziv, id kad ništa ne razlikuje čvor, skraćivanje na `max_length` i odbijanje dužine koja nema smisla |
+| `test_node_labeller.py` | naziv čvora (`NodeLabeller`): redosled `name`, `label`, `title`, izbor atributa čije se vrednosti najviše razlikuju i prag od 0.5, `type`, `kind` i `category` nikad nisu naziv, čvor koji filter ostavi samog zadržava naziv, broj, datum i `true`/`false` nikad nisu naziv, id kad ništa ne razlikuje čvor, skraćivanje na `max_length` i odbijanje dužine koja nema smisla |
 | `test_composition.py` | sklapanje platforme: servisi su singleton-i unutar jednog injector-a, dva injector-a ne dele ništa, platforma se sklapa bez web framework-a, i `GraphExplorer` radi samo nad aktivnim workspace-om |
 | `test_plugin_communication.py` | komunikacija platforme sa plugin-ima preko Stub objekata oba tipa (spec 3.6): parametri koje data source traži stižu do `load`, a graf koji vrati ostaje u aktivnom workspace-u; visualizer dobija trenutni podgraf posle upita, ne učitani graf; plugin se bira po identifier-u, a nepoznat je `KeyError` sa spiskom dostupnih; plugin pogrešnog tipa i dva plugin-a sa istim identifier-om se odbijaju; greška plugin-a stiže do pozivaoca i ne menja workspace |
 | `test_search.py` | pretraga: pogodak u nazivu ili vrednosti atributa bez obzira na veličinu slova, broj i datum kao tekst, id čvora i atributi grana se ne pretražuju, prazan upit se odbija |
