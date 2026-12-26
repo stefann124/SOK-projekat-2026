@@ -6,9 +6,19 @@ body {
 }
 
 .page {
-    max-width: 1000px;
+    display: flex;
+    flex-direction: column;
+    box-sizing: border-box;
+    max-width: 1500px;
+    min-height: 100vh;
     margin: 0 auto;
-    padding: 0 16px 40px;
+    padding: 0 16px;
+}
+
+.content {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
 }
 
 .header {
@@ -57,6 +67,8 @@ label {
 
 input[type="text"], select {
     display: block;
+    box-sizing: border-box;
+    height: 32px;
     margin-top: 4px;
     padding: 6px 8px;
     border: 1px solid #c3c7cd;
@@ -104,8 +116,43 @@ form.inline {
     margin-bottom: 10px;
 }
 
+/* The forms of the data source next to each other, under the title, to leave the height to the
+   views. */
+.source {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0 16px;
+}
+
+.source h2 {
+    flex: 0 0 100%;
+    margin-bottom: 0;
+}
+
+#load-form {
+    flex: 1;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0 16px;
+}
+
+#load-form label {
+    flex: 1 1 320px;
+}
+
+#load-form input {
+    width: 100%;
+}
+
+#load-form button {
+    height: 32px;
+    margin: 10px 0;
+}
+
 .text-view {
-    max-height: 520px;
+    margin: 0;
     overflow: auto;
     background: #fbfbfc;
     border: 1px solid #e3e5e8;
@@ -129,6 +176,84 @@ form.inline {
     font-size: 14px;
 }
 
+/* --- the three views ----------------------------------------------------- */
+
+/* All three are seen at once (spec 2.1.1): together they are as high as what the window has left
+   under the panels above them. In a low window they keep their least height, and one scrolls. */
+.views {
+    flex: 1;
+    display: flex;
+    gap: 16px;
+    min-height: 600px;
+}
+
+.side {
+    flex: 0 0 380px;
+    display: flex;
+    flex-direction: column;
+    /* The long lines of the text do not widen it. */
+    min-width: 0;
+}
+
+.views .panel {
+    display: flex;
+    flex-direction: column;
+}
+
+.panel.main {
+    flex: 1;
+    min-width: 0;
+}
+
+/* The text takes the height the Bird View leaves, and scrolls inside it. */
+.panel.text {
+    flex: 1 1 0;
+    min-height: 0;
+}
+
+.panel.text .text-view {
+    flex: 1;
+    min-height: 0;
+}
+
+/* Under each other in a narrow window: the Main View, the Bird View, the text. */
+@media (max-width: 1000px) {
+    .views {
+        flex-direction: column-reverse;
+        gap: 0;
+    }
+
+    .side {
+        flex: none;
+        flex-direction: column-reverse;
+    }
+
+    .panel.text {
+        flex: none;
+    }
+
+    .panel.text .text-view {
+        max-height: 320px;
+    }
+}
+
+#main-view,
+#bird-view {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    background: #fbfbfc;
+    border: 1px solid #e3e5e8;
+    border-radius: 4px;
+}
+
+.hint,
+.canvas-foot {
+    margin: 8px 0 0;
+    font-size: 12px;
+    color: #888d94;
+}
+
 /* --- Main View ----------------------------------------------------------- */
 
 .panel-head {
@@ -145,13 +270,8 @@ form.inline {
 }
 
 #main-view {
-    display: block;
-    box-sizing: border-box;
-    width: 100%;
-    height: 600px;
-    background: #fbfbfc;
-    border: 1px solid #e3e5e8;
-    border-radius: 4px;
+    flex: 1;
+    min-height: 400px;
     cursor: grab;
 }
 
@@ -164,9 +284,6 @@ form.inline {
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    margin-top: 8px;
-    font-size: 12px;
-    color: #888d94;
 }
 
 /* The classes a visualizer marks its shapes with. How they look is the platform's (spec 2.3). */
@@ -188,10 +305,16 @@ form.inline {
     cursor: pointer;
 }
 
+/* The custom properties here are for the Bird View, and have no value anywhere else. */
 .node-shape {
     fill: #2f6feb;
-    stroke: #fff;
+    stroke: var(--node-outline, #fff);
     stroke-width: 1.5px;
+    vector-effect: var(--node-outline-effect, none);
+}
+
+.node > :not(.node-shape) {
+    visibility: var(--node-text, inherit);
 }
 
 .node:hover .node-shape {
@@ -234,4 +357,32 @@ form.inline {
 
 .tooltip[hidden] {
     display: none;
+}
+
+/* --- Bird View ----------------------------------------------------------- */
+
+#bird-view {
+    aspect-ratio: 3 / 2;
+    max-width: 380px;
+    cursor: pointer;
+}
+
+/* A map of the graph, and not a second place to point at its nodes. The text would be too small to
+   read, so a node is only its shape. The outline is in its colour and as wide at any scale, or a
+   node of a large graph would be a speck. No rule from out here reaches what <use> shows, but a
+   custom property is inherited there. */
+.bird-frame use {
+    pointer-events: none;
+    --node-text: hidden;
+    --node-outline: #2f6feb;
+    --node-outline-effect: non-scaling-stroke;
+}
+
+/* The outline keeps its width, while the group around it is scaled with the graph. */
+.bird-window {
+    fill: rgba(224, 49, 49, 0.05);
+    stroke: #e03131;
+    stroke-width: 1.5px;
+    vector-effect: non-scaling-stroke;
+    cursor: move;
 }
