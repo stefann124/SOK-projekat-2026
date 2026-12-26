@@ -101,7 +101,8 @@ python manage.py runserver
 Na stranici se bira instalirani data source plugin, unose parametri koje on traži
 (`get_parameters()`, za JSON je to `file_path`, npr. `datasource_json/data/registry_cyclic.json`
 sa punom putanjom) i učitava graf u aktivni workspace. Graf se crta na Main View-u, kroz izabrani
-visualizer plugin (v. "Main View"), a ispod njega je i kao uvučen tekst.
+visualizer plugin (v. "Main View"), a pored njega su Bird View i graf kao uvučen tekst. Prikazi
+zauzimaju visinu koja je u prozoru ostala, pa se vide svi istovremeno (spec 2.1.1).
 
 - **Sklapanje.** `WebAppConfig.ready()` (`webapp/apps.py`) je jedino mesto gde se platforma
   sklapa: napravi injector iz `PlatformModule`, uzme jedan `GraphExplorer` i pokrene ga, pa se
@@ -342,9 +343,11 @@ Ostali delovi stranice prate Main View preko događaja na `document`, a ne preko
 | Događaj | Kada | `event.detail` |
 |---|---|---|
 | `main-view:layout` | čvorovi su na svojim mestima: na početku, i kad se raspored smiri posle prevlačenja | |
-| `main-view:zoom` | pogled je pomeren ili zumiran | `x`, `y` i `k` pogleda, `width` i `height` platna |
+| `main-view:zoom` | vidi se drugi deo grafa: pogled je pomeren ili zumiran, ili je platno promenilo veličinu | `x`, `y` i `k` pogleda, `width` i `height` platna |
 | `main-view:ready` | graf je nacrtan i sva ponašanja su postavljena | |
 | `graph:select` | kliknut je čvor | `id` čvora |
+
+Jedan događaj Main View i sluša: na `main-view:show` dovodi tačku grafa `{x, y}` u sredinu platna.
 
 Svako ponašanje je zaseban handler sa imenom, pa skripta može da skine ili zameni jedno, a da
 ostala rade dalje: `.zoom` i `.tooltip` su na platnu (`#main-view`), a `.drag` i `click.select` na
@@ -357,6 +360,27 @@ document.addEventListener("main-view:ready", () => {
     nodes.on("click.select", (event, node) => console.log(node.id));  // svoj klik umesto ugrađenog
 });
 ```
+
+## Bird View
+
+Bird View prikazuje ceo graf, ma koliko Main View bio uvećan, i pravougaonik oko dela koji se na
+Main View-u vidi (spec 2.1.1). Sve je u `webapp/static/bird_view.js`.
+
+- **Graf se ne crta i ne raspoređuje drugi put.** Stranica preko `<use href="#drawing">` još jednom
+  prikazuje crtež sa Main View-a. Zato izgleda kako ga je visualizer nacrtao, a čvor koji se tamo
+  prevlači pomera se i ovde. Od čvora se vidi samo oblik, jer bi tekst bio presitan za čitanje.
+- **Pravougaonik.** Main View tačku grafa `p` crta na mestu `k * p + (x, y)`. Čitano unazad, na
+  platnu se vidi deo grafa od tačke `(-x / k, -y / k)`, veličine `width / k` puta `height / k`. Kad
+  se pogled umanji (`zoom out`), `k` je manje, vidi se veći deo grafa, pa je i pravougaonik veći. Kad
+  se uveća, pravougaonik je manji. Rečenica u specifikaciji kaže obrnuto, ali bi tada pravougaonik
+  prestao da pokazuje ono što se vidi, a na njenoj skici pokazuje baš to.
+- **Razmera** je ona u kojoj i graf i pravougaonik staju celi. Kad je pogled odvučen od grafa, tako
+  se vidi na kojoj je strani graf.
+- **Kretanje po grafu.** Prevlačenje pravougaonika, ili klik pored njega, pokazuje to mesto na Main
+  View-u. Bird View pogled ne pomera sam, nego to traži događajem `main-view:show`.
+
+Bird View zna samo za događaje Main View-a, a ne i za njegov kod, pa ih prati isto i kad pogled ili
+čvorove pomera neko drugi.
 
 ## Pretraga i filtriranje
 
@@ -462,7 +486,7 @@ aplikacija.
 | `datasource_json/tests/test_json_datasource.py` | JSON plugin: platforma ga pronalazi kroz `entry_points` i učitava graf kroz njega, filter poredi tipove koje je plugin dao, čitanje fajla (UTF-8, BOM, opcioni ključevi), poruka za svaku grešku, i demo podaci (više od 200 čvorova, jedan acikličan, jedan cikličan, isti kao što ih skripta generiše, adrese imenovane ulicom, a gradovi, firme i ljudi atributom `name`) |
 | `datasource_json/tests/graph_checks.py` | pomoćne funkcije: grane po id-evima krajeva, čvor po atributu, i da li graf ima ciklus |
 | `simple_visualizer/tests/test_simple_visualizer.py` | simple visualizer: platforma ga pronalazi kroz `entry_points` i njime crta trenutni podgraf, čvor je krug sa jednim nazivom ispod, naziv je onaj koji daje `NodeLabeller`, detalji čvora i grane, veličina pravougaonika, template na svom mestu u okruženju i greška kad ga nema |
-| `graph_explorer/webapp/tests.py` | web aplikacija kroz Django-ov test klijent: plugin-i pronađeni na startu su na stranici, forma traži parametre data source-a, učitan dokument se prikazuje (i cikličan, svaki čvor tačno jednom), svaka greška učitavanja je poruka na stranici a ne 500, neuspeh ostavlja prethodni graf, brisanje grafa, GET ne menja ništa, i forme nose CSRF token koji ih propušta. Za Main View: na platnu je crtež izabranog visualizer-a nad trenutnim podgrafom, izbor ostaje u sesiji i važi za sledeći graf, visualizer koji padne ne ruši stranicu, a vrednost iz dokumenta ostaje tekst. Testovi ne izvršavaju JavaScript, pa ponašanje iz `main_view.js` ovde nije pokriveno |
+| `graph_explorer/webapp/tests.py` | web aplikacija kroz Django-ov test klijent: plugin-i pronađeni na startu su na stranici, forma traži parametre data source-a, učitan dokument se prikazuje (i cikličan, svaki čvor tačno jednom), svaka greška učitavanja je poruka na stranici a ne 500, neuspeh ostavlja prethodni graf, brisanje grafa, GET ne menja ništa, i forme nose CSRF token koji ih propušta. Za prikaze: na Main View-u je crtež izabranog visualizer-a nad trenutnim podgrafom, Bird View pokazuje na isti crtež i ne ponavlja ga, svi prikazi su na stranici istovremeno, izbor visualizer-a ostaje u sesiji i važi za sledeći graf, visualizer koji padne ne ruši stranicu, a vrednost iz dokumenta ostaje tekst. Testovi ne izvršavaju JavaScript, pa ponašanje iz `main_view.js` i `bird_view.js` ovde nije pokriveno |
 
 ```shell
 ./test.sh                                              # reinstalacija komponenti + svi testovi
