@@ -2,9 +2,16 @@ import os
 import re
 import shutil
 import tempfile
+from typing import List
+from unittest import mock
 
+from django.contrib.staticfiles import finders
 from django.test import Client, TestCase
 from django.urls import reverse
+
+from graph_explorer.api.services import VisualizerPlugin
+from graph_explorer.platform.use_cases import Filter
+from graph_explorer.platform.use_cases.const import VISUALIZER_GROUP
 
 from .views import explorer
 
@@ -13,6 +20,39 @@ DEMO = os.path.join(REPOSITORY, "datasource_json", "data")
 ACYCLIC = os.path.join(DEMO, "registry_acyclic.json")
 CYCLIC = os.path.join(DEMO, "registry_cyclic.json")
 JSON = "datasource_json"
+SIMPLE = "simple_visualizer"
+
+
+class SquareVisualizer(VisualizerPlugin):
+    """
+    Another design for the same graph, in which every node is a square. It stands in for
+    whatever visualizers are installed beside the simple one.
+    """
+
+    def name(self) -> str:
+        return "Square visualizer"
+
+    def identifier(self) -> str:
+        return "square"
+
+    def visualize(self, graph, **kwargs) -> str:
+        return "".join(f'<g class="node" data-id="{node.id}"><rect class="node-shape"/></g>'
+                       for node in graph.nodes)
+
+
+class BrokenVisualizer(VisualizerPlugin):
+    """
+    A visualizer with a bug, which fails on every graph.
+    """
+
+    def name(self) -> str:
+        return "Broken visualizer"
+
+    def identifier(self) -> str:
+        return "broken"
+
+    def visualize(self, graph, **kwargs) -> str:
+        raise RuntimeError("no <ink> left")
 
 
 class PageTest(TestCase):
@@ -44,6 +84,31 @@ class PageTest(TestCase):
             target.write(content)
         return path
 
+    def pick(self, identifier: str) -> str:
+        """
+        Picks a visualizer for the Main View and returns the page that follows.
+        """
+        response = self.client.post(reverse("visualizer"), {"visualizer": identifier},
+                                    follow=True)
+        self.assertEqual(response.status_code, 200)
+        return response.content.decode()
+
+    @staticmethod
+    def errors(page: str) -> List[str]:
+        """
+        The errors the page shows. The one about a missing D3 is not among them: it is on
+        every page with a graph, hidden, for `main_view.js` to show.
+        """
+        return re.findall(r'<p class="error" role="alert">(.*?)</p>', page, re.S)
+
+    @staticmethod
+    def installed(*visualizers):
+        """
+        Makes the given visualizers the only installed ones, for as long as the returned
+        context lasts.
+        """
+        return mock.patch.dict(explorer().plugins.plugins, {VISUALIZER_GROUP: list(visualizers)})
+
 
 class TestPlugins(PageTest):
 
@@ -65,14 +130,20 @@ class TestPlugins(PageTest):
 
         self.assertIn(f'name="datasource" value="{JSON}"', page)
 
-    def test_the_visualizers_are_listed_or_their_absence_is_said(self):
+    def test_the_visualizers_found_at_start_are_listed(self):
         page = self.page()
 
-        visualizers = explorer().visualizers
-        for plugin in visualizers:
+        self.assertIn(SIMPLE, [plugin.identifier() for plugin in explorer().visualizers])
+        for plugin in explorer().visualizers:
+            self.assertIn(f'<option value="{plugin.identifier()}"', page)
             self.assertIn(plugin.name(), page)
-        if not visualizers:
-            self.assertIn("No visualizer plugin is installed yet.", page)
+
+    def test_the_absence_of_a_visualizer_is_said(self):
+        with self.installed():
+            page = self.page()
+
+        self.assertIn("No visualizer plugin is installed yet.", page)
+        self.assertNotIn('name="visualizer"', page)
 
 
 class TestLoad(PageTest):
@@ -130,6 +201,175 @@ class TestLoad(PageTest):
         self.assertIsNone(explorer().active.graph)
 
 
+class TestMainView(PageTest):
+    """
+    What the page gives `main_view.js` to work with. What the script does with it needs a
+    browser, and is not tested here.
+    """
+
+    CANVAS = re.compile(r'<svg id="main-view"><g class="viewport"[^>]*>(.*?)</g></svg>', re.S)
+
+    def drawing(self, page: str) -> str:
+        canvases = self.CANVAS.findall(page)
+        self.assertEqual(len(canvases), 1)
+        return canvases[0]
+
+    def test_the_graph_is_drawn_by_the_visualizer(self):
+        self.load(CYCLIC)
+
+        drawing = self.drawing(self.page())
+        self.assertEqual(drawing, explorer().render(explorer().visualizers[0].identifier()))
+        self.assertEqual(drawing.count('<g class="node"'), 306)
+        self.assertEqual(drawing.count('<path class="link"'), 1021)
+
+    def test_what_is_left_after_a_query_is_what_is_drawn(self):
+        self.load(CYCLIC)
+        explorer().apply(Filter.parse("type == City"))
+
+        page = self.page()
+        self.assertIn("10 nodes, 0 edges", page)
+        self.assertEqual(self.drawing(page).count('<g class="node"'), 10)
+
+    def test_there_is_no_canvas_when_there_is_nothing_to_draw(self):
+        self.assertNotIn('id="main-view"', self.page())
+
+        self.load(self.write("[]"))
+
+        page = self.page()
+        self.assertNotIn('id="main-view"', page)
+        self.assertIn("The graph has no nodes to draw.", page)
+
+    def test_without_a_visualizer_the_graph_is_still_there_as_text(self):
+        self.load(ACYCLIC)
+
+        with self.installed():
+            page = self.page()
+
+        self.assertNotIn('id="main-view"', page)
+        self.assertIn("306 nodes, 305 edges", page)
+        self.assertIn("people -&gt; person_0:", page)
+
+    def test_a_visualizer_that_fails_costs_only_its_drawing(self):
+        self.load(ACYCLIC)
+
+        with self.installed(BrokenVisualizer(), SquareVisualizer()):
+            page = self.page()
+            self.assertEqual(self.errors(page), ["Broken visualizer could not draw the graph. "
+                                                 "RuntimeError: no &lt;ink&gt; left"])
+            self.assertNotIn('id="main-view"', page)
+            self.assertIn("306 nodes, 305 edges", page)
+            self.assertIn("people -&gt; person_0:", page)
+
+            self.assertEqual(self.drawing(self.pick("square")).count("<rect"), 306)
+
+    def test_a_failed_load_and_a_failed_drawing_are_both_told(self):
+        self.load(ACYCLIC)
+
+        with self.installed(BrokenVisualizer()):
+            page = self.load(os.path.join(self.directory, "nowhere.json")).content.decode()
+
+        load_error, drawing_error = self.errors(page)
+        self.assertIn("FileNotFoundError", load_error)
+        self.assertIn("Broken visualizer could not draw the graph.", drawing_error)
+
+    def test_a_value_of_the_document_is_text_and_not_markup(self):
+        self.load(self.write('{"name": "</svg><script>alert(1)</script>", "note": "a & b"}'))
+
+        page = self.page()
+        self.assertNotIn("<script>alert", page)
+        self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", self.drawing(page))
+        # Escaped by the plugin, and not once more by the page.
+        self.assertNotIn("&amp;lt;", page)
+        self.assertIn("note: a &amp; b", self.drawing(page))
+
+    def test_the_scripts_are_the_local_ones_and_run_after_the_page(self):
+        scripts = re.findall(r"<script\b[^>]*>", self.page())
+
+        self.assertEqual(scripts, ['<script src="/static/d3.v7.min.js" defer>',
+                                   '<script src="/static/main_view.js" defer>'])
+        self.assertIsNotNone(finders.find("main_view.js"))
+
+
+class TestVisualizerChoice(PageTest):
+
+    def setUp(self):
+        super().setUp()
+        simple = explorer().plugins.get_visualizer(SIMPLE)
+        installed = self.installed(simple, SquareVisualizer())
+        installed.start()
+        self.addCleanup(installed.stop)
+
+    def assert_drawn_by(self, page: str, identifier: str):
+        """
+        The picker shows the given visualizer, and the graph on the page is its drawing.
+        """
+        selected = re.findall(r'<option value="([^"]+)"\s+selected>', page.split("Main View")[1])
+        self.assertEqual(selected, [identifier])
+        self.assertEqual("<rect" in page, identifier == "square")
+        self.assertEqual("<circle" in page, identifier == SIMPLE)
+
+    def test_the_first_one_installed_draws_until_another_is_picked(self):
+        self.load(ACYCLIC)
+
+        self.assert_drawn_by(self.page(), SIMPLE)
+
+    def test_picking_another_redraws_the_same_graph(self):
+        self.load(CYCLIC)
+        nodes = re.compile(r'<g class="node" data-id="([^"]+)"')
+        before = nodes.findall(self.page())
+
+        page = self.pick("square")
+
+        self.assert_drawn_by(page, "square")
+        self.assertEqual(len(before), 306)
+        self.assertEqual(nodes.findall(page), before)
+
+    def test_the_choice_outlives_the_graph(self):
+        self.load(ACYCLIC)
+        self.pick("square")
+
+        self.client.post(reverse("clear"))
+        self.load(CYCLIC)
+
+        self.assert_drawn_by(self.page(), "square")
+
+    def test_the_choice_belongs_to_the_one_who_made_it(self):
+        self.load(ACYCLIC)
+        self.pick("square")
+
+        page = Client().get(reverse("index")).content.decode()
+        self.assert_drawn_by(page, SIMPLE)
+
+    def test_a_visualizer_that_is_not_installed_is_reported(self):
+        self.load(ACYCLIC)
+        self.pick("square")
+
+        page = self.pick("nothing_like_it")
+
+        self.assertEqual(len(self.errors(page)), 1)
+        self.assertIn("nothing_like_it", self.errors(page)[0])
+        self.assert_drawn_by(page, "square")
+        self.assertEqual(self.errors(self.page()), [])
+
+    def test_one_that_was_uninstalled_since_falls_back_to_one_that_is(self):
+        self.load(ACYCLIC)
+        self.pick("square")
+
+        with self.installed(explorer().plugins.get_visualizer(SIMPLE)):
+            page = self.page()
+
+        self.assert_drawn_by(page, SIMPLE)
+        self.assertEqual(self.errors(page), [])
+
+    def test_a_get_picks_nothing(self):
+        self.load(ACYCLIC)
+
+        response = self.client.get(reverse("visualizer"), {"visualizer": "square"})
+
+        self.assertRedirects(response, reverse("index"))
+        self.assert_drawn_by(self.page(), SIMPLE)
+
+
 class TestErrors(PageTest):
     """
     Whatever the user types wrong is told on the page, never as a server error, and leaves
@@ -139,9 +379,10 @@ class TestErrors(PageTest):
     def assert_reported(self, response, *fragments):
         self.assertEqual(response.status_code, 200)
         page = response.content.decode()
-        self.assertIn('class="error"', page)
+        errors = self.errors(page)
+        self.assertEqual(len(errors), 1)
         for fragment in fragments:
-            self.assertIn(fragment, page)
+            self.assertIn(fragment, errors[0])
         return page
 
     def test_a_path_to_no_file(self):
@@ -176,7 +417,7 @@ class TestErrors(PageTest):
     def test_the_message_is_shown_once(self):
         self.load(os.path.join(self.directory, "nowhere.json"))
 
-        self.assertNotIn('class="error"', self.page())
+        self.assertEqual(self.errors(self.page()), [])
 
     def test_a_failed_load_keeps_the_graph_that_was_there(self):
         self.load(ACYCLIC)
@@ -228,6 +469,13 @@ class TestForms(PageTest):
         self.assertIsNotNone(explorer().active.graph)
 
         page = client.get(reverse("index")).content.decode()
-        token = self.TOKEN.search(page.split(reverse("clear"))[1]).group(1)
-        client.post(reverse("clear"), {"csrfmiddlewaretoken": token})
+        for action, fields in ((reverse("visualizer"), {"visualizer": SIMPLE}),
+                               (reverse("clear"), {})):
+            with self.subTest(action=action):
+                self.assertEqual(client.post(action, fields).status_code, 403)
+                form = page.split(f'action="{action}"')[1].split("</form>")[0]
+                token = self.TOKEN.search(form).group(1)
+                accepted = client.post(action, {**fields, "csrfmiddlewaretoken": token})
+                self.assertRedirects(accepted, reverse("index"))
+        self.assertEqual(client.session["visualizer"], SIMPLE)
         self.assertIsNone(explorer().active.graph)

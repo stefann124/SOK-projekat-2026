@@ -89,6 +89,7 @@ Skripta reinstalira komponente, pri prvom pokretanju preuzme lokalnu kopiju D3.j
 ne ide na git) i pokrene server na `http://127.0.0.1:8000/`. Ručno:
 
 ```shell
+curl -L -o graph_explorer/webapp/static/d3.v7.min.js https://d3js.org/d3.v7.min.js   # samo prvi put
 cd graph_explorer
 python manage.py migrate
 python manage.py runserver
@@ -99,16 +100,16 @@ python manage.py runserver
 
 Na stranici se bira instalirani data source plugin, unose parametri koje on traži
 (`get_parameters()`, za JSON je to `file_path`, npr. `datasource_json/data/registry_cyclic.json`
-sa punom putanjom) i učitava graf u aktivni workspace. Graf se za sada prikazuje kao uvučen tekst,
-a instalirani visualizer plugin-i su samo navedeni. Njihov crtež dolazi na stranicu sa Main View-om.
+sa punom putanjom) i učitava graf u aktivni workspace. Graf se crta na Main View-u, kroz izabrani
+visualizer plugin (v. "Main View"), a ispod njega je i kao uvučen tekst.
 
 - **Sklapanje.** `WebAppConfig.ready()` (`webapp/apps.py`) je jedino mesto gde se platforma
   sklapa: napravi injector iz `PlatformModule`, uzme jedan `GraphExplorer` i pokrene ga, pa se
   plugin-i pronalaze jednom, na startu. View-ovi do platforme dolaze samo preko `explorer()` u
   `webapp/views.py` i u njima nema logike koju bi platforma mogla da drži.
-- **Akcije.** Učitavanje i brisanje grafa su POST forme sa CSRF token-om, posle kojih sledi
-  redirect na stranicu, pa osvežavanje stranice ne ponavlja akciju. GET na `/load` i `/clear`
-  samo vraća na stranicu.
+- **Akcije.** Učitavanje i brisanje grafa i izbor visualizer-a su POST forme sa CSRF token-om,
+  posle kojih sledi redirect na stranicu, pa osvežavanje stranice ne ponavlja akciju. GET na
+  `/load`, `/clear` i `/visualizer` samo vraća na stranicu.
 - **Greške.** Ono što data source odbije (putanja do fajla koji ne postoji, neispravan dokument,
   referenca na nepostojeći id) prikazuje se na stranici kao `<vrsta>: <poruka>`, a ne kao greška
   servera. Graf koji je bio učitan ostaje, a ukucana putanja ostaje u polju da se ispravi.
@@ -303,6 +304,60 @@ Jinja2 template se instalira u `templates/` virtuelnog okruženja (`[tool.setupt
 odatle se čita preko `sys.prefix`, kao u `11-app` sa vežbi. Taj folder dele sve komponente, pa ime
 fajla nosi ime plugin-a: `simple-visualizer.html`.
 
+## Main View
+
+Main View je centralno platno (spec 2.1.1). String koji vrati visualizer ugradi se u stranicu, a
+`webapp/static/main_view.js` ga preko D3 v7 rasporedi i učini interaktivnim. Skripta graf čita
+**samo iz oznaka** (v. "Ugovor o oznakama") i ne zna koji ih je plugin napravio, pa radi isto sa
+svakim visualizer-om.
+
+| Radnja | Šta se dešava |
+|---|---|
+| točkić ili dupli klik | zum, ka tački na kojoj je miš |
+| prevlačenje platna | pomera se pogled |
+| prevlačenje čvora | čvor prati miš, a njegovi susedi idu za njim. Pušten čvor se ne zakucava, nego se vraća u raspored |
+| miš na čvoru ili grani | prikazuju se njihovi detalji (`data-details`), a grana se i istakne |
+| dugme **Fit to view** | ceo graf je ponovo u okviru platna |
+
+- **Izbor visualizer-a** je pored naslova. Pamti se u sesiji, jer je to način na koji neko voli da
+  gleda graf, a ne osobina grafa, pa važi i za sledeći učitan graf. Promena crta isti graf u drugom
+  stilu. Visualizer koji padne ostavlja stranicu bez svog crteža, ali sa porukom o grešci i sa
+  svime ostalim, pa može da se izabere drugi.
+- **Raspored** računa `d3.forceSimulation`. Grane privlače svoje krajeve, čvorovi se međusobno
+  odbijaju, a svaki je blago privučen sredini, pa se delovi nepovezanog grafa ne udaljavaju jedan
+  od drugog. Sudaranje čuva pravougaonik svakog čvora (`data-width`, `data-height`), i za krugove i
+  za blokove. Raspored se izračuna do kraja **pre** prvog crtanja, pa se graf odmah čita. Isti graf
+  posle osvežavanja stranice stoji isto.
+- **Veličina.** Raspored demo grafa (306 čvorova, 1021 grana) traje oko 0.9 s, a grafa od 1000
+  čvorova i 3500 grana oko 2 s.
+- **Grana pod mišem.** Na umanjenom grafu grana je tanja od piksela i u nju se ne može pogoditi, pa
+  se računa najbliža grana, ako je dovoljno blizu.
+- Smer grane se još ne vidi, a dve grane između ista dva čvora stoje jedna preko druge.
+
+### Događaji i ponašanja
+
+Ostali delovi stranice prate Main View preko događaja na `document`, a ne preko njegovog koda
+(Observer):
+
+| Događaj | Kada | `event.detail` |
+|---|---|---|
+| `main-view:layout` | čvorovi su na svojim mestima: na početku, i kad se raspored smiri posle prevlačenja | |
+| `main-view:zoom` | pogled je pomeren ili zumiran | `x`, `y` i `k` pogleda, `width` i `height` platna |
+| `main-view:ready` | graf je nacrtan i sva ponašanja su postavljena | |
+| `graph:select` | kliknut je čvor | `id` čvora |
+
+Svako ponašanje je zaseban handler sa imenom, pa skripta može da skine ili zameni jedno, a da
+ostala rade dalje: `.zoom` i `.tooltip` su na platnu (`#main-view`), a `.drag` i `click.select` na
+svakom čvoru (`.node`).
+
+```js
+document.addEventListener("main-view:ready", () => {
+    const nodes = d3.selectAll("#main-view .node");
+    nodes.on(".drag", null);                                          // bez prevlačenja čvorova
+    nodes.on("click.select", (event, node) => console.log(node.id));  // svoj klik umesto ugrađenog
+});
+```
+
 ## Pretraga i filtriranje
 
 Pretraga i filter sužavaju graf na **podgraf** (spec 2.1.2). Podgraf pravi platforma, u
@@ -407,7 +462,7 @@ aplikacija.
 | `datasource_json/tests/test_json_datasource.py` | JSON plugin: platforma ga pronalazi kroz `entry_points` i učitava graf kroz njega, filter poredi tipove koje je plugin dao, čitanje fajla (UTF-8, BOM, opcioni ključevi), poruka za svaku grešku, i demo podaci (više od 200 čvorova, jedan acikličan, jedan cikličan, isti kao što ih skripta generiše, adrese imenovane ulicom, a gradovi, firme i ljudi atributom `name`) |
 | `datasource_json/tests/graph_checks.py` | pomoćne funkcije: grane po id-evima krajeva, čvor po atributu, i da li graf ima ciklus |
 | `simple_visualizer/tests/test_simple_visualizer.py` | simple visualizer: platforma ga pronalazi kroz `entry_points` i njime crta trenutni podgraf, čvor je krug sa jednim nazivom ispod, naziv je onaj koji daje `NodeLabeller`, detalji čvora i grane, veličina pravougaonika, template na svom mestu u okruženju i greška kad ga nema |
-| `graph_explorer/webapp/tests.py` | web aplikacija kroz Django-ov test klijent: plugin-i pronađeni na startu su na stranici, forma traži parametre data source-a, učitan dokument se prikazuje (i cikličan, svaki čvor tačno jednom), svaka greška učitavanja je poruka na stranici a ne 500, neuspeh ostavlja prethodni graf, brisanje grafa, GET ne menja ništa, i forme nose CSRF token koji ih propušta |
+| `graph_explorer/webapp/tests.py` | web aplikacija kroz Django-ov test klijent: plugin-i pronađeni na startu su na stranici, forma traži parametre data source-a, učitan dokument se prikazuje (i cikličan, svaki čvor tačno jednom), svaka greška učitavanja je poruka na stranici a ne 500, neuspeh ostavlja prethodni graf, brisanje grafa, GET ne menja ništa, i forme nose CSRF token koji ih propušta. Za Main View: na platnu je crtež izabranog visualizer-a nad trenutnim podgrafom, izbor ostaje u sesiji i važi za sledeći graf, visualizer koji padne ne ruši stranicu, a vrednost iz dokumenta ostaje tekst. Testovi ne izvršavaju JavaScript, pa ponašanje iz `main_view.js` ovde nije pokriveno |
 
 ```shell
 ./test.sh                                              # reinstalacija komponenti + svi testovi

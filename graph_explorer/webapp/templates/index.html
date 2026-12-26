@@ -1,4 +1,15 @@
 {% extends "base.html" %}
+{% load static %}
+
+{% block head_content %}
+    {% comment %}
+        Deferred, so both run once the page is parsed, in this order. D3 is a local copy that is
+        not in git (spec 2.1.1), and run.sh downloads it.
+    {% endcomment %}
+    <script src="{% static 'd3.v7.min.js' %}" defer></script>
+    <script src="{% static 'main_view.js' %}" defer></script>
+{% endblock %}
+
 {% block content %}
 
     {% if error %}
@@ -41,7 +52,25 @@
     </section>
 
     <section class="panel">
-        <h2>Graph</h2>
+        <div class="panel-head">
+            <h2>Main View</h2>
+            {% if visualizers %}
+                <form method="post" action="{% url 'visualizer' %}" id="visualizer-form">
+                    {% csrf_token %}
+                    <select name="visualizer" aria-label="visualizer" autocomplete="off"
+                            onchange="this.form.submit()">
+                        {% for plugin in visualizers %}
+                            <option value="{{ plugin.identifier }}"
+                                    {% if plugin.identifier == visualizer.identifier %}selected{% endif %}>
+                                {{ plugin.name }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                    <noscript><button type="submit">Draw</button></noscript>
+                </form>
+            {% endif %}
+        </div>
+
         {% if graph is not None %}
             <div class="meta">
                 <span>
@@ -55,26 +84,49 @@
                 </span>
                 <form method="post" action="{% url 'clear' %}" class="inline">
                     {% csrf_token %}
-                    <button type="submit" class="secondary">Clear</button>
+                    <button type="submit" class="secondary danger">Clear</button>
                 </form>
             </div>
-            <pre class="text-view">{{ text_view }}</pre>
         {% else %}
             <p class="empty">Nothing loaded yet.</p>
         {% endif %}
-    </section>
 
-    <section class="panel">
-        <h2>Visualizers</h2>
-        {% if visualizers %}
-            <ul>
-                {% for plugin in visualizers %}
-                    <li>{{ plugin.name }} (<code>{{ plugin.identifier }}</code>)</li>
-                {% endfor %}
-            </ul>
-        {% else %}
+        {% if not visualizers %}
             <p class="empty">No visualizer plugin is installed yet.</p>
+        {% elif drawing_error %}
+            <p class="error" role="alert">{{ visualizer.name }} could not draw the graph. {{ drawing_error }}</p>
+        {% elif drawing %}
+            <p class="error" role="alert" id="d3-missing" hidden>
+                The graph cannot be drawn, because the local copy of D3.js is missing. Start the
+                application with <code>./run.sh</code>, which downloads it.
+            </p>
+            <noscript><p class="empty">The Main View needs JavaScript.</p></noscript>
+            {% comment %}
+                The platform owns the canvas and the group the zoom moves, and the plugin only what
+                is inside. The group is hidden until main_view.js has given every node its place.
+
+                `safe`, because the plugin has already escaped the values of the document. Escaped
+                again, its markup would be shown as text.
+            {% endcomment %}
+            <svg id="main-view"><g class="viewport" visibility="hidden">{{ drawing|safe }}</g></svg>
+            <div class="canvas-foot">
+                <span>
+                    wheel or double click to zoom &middot; drag the canvas to pan &middot; drag a node
+                    to move it &middot; point at a node or an edge for its details
+                </span>
+                <button type="button" class="secondary" id="fit">Fit to view</button>
+            </div>
+            <div id="tooltip" class="tooltip" hidden></div>
+        {% elif graph is not None %}
+            <p class="empty">The graph has no nodes to draw.</p>
         {% endif %}
     </section>
+
+    {% if graph is not None %}
+        <section class="panel">
+            <h2>Graph as text</h2>
+            <pre class="text-view">{{ text_view }}</pre>
+        </section>
+    {% endif %}
 
 {% endblock %}

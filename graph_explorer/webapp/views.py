@@ -1,11 +1,11 @@
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urlencode
 
 from django.apps import apps
 from django.shortcuts import redirect, render
 from django.urls import reverse
 
-from graph_explorer.api.services import DataSourcePlugin
+from graph_explorer.api.services import DataSourcePlugin, VisualizerPlugin
 from graph_explorer.platform.composition import GraphExplorer
 from graph_explorer.platform.use_cases import GraphTextView, Workspace
 
@@ -27,23 +27,29 @@ def explorer() -> GraphExplorer:
 
 def index(request):
     """
-    Lists the discovered plugins, offers the parameters the selected data source declares,
-    and shows the graph of the active workspace as indented text.
+    Offers the parameters the selected data source declares, and shows the graph of the
+    active workspace twice: drawn by the selected visualizer on the Main View, and as
+    indented text.
     """
     graph_explorer = explorer()
     workspace = graph_explorer.active
     selected = selected_data_source(request, graph_explorer)
+    visualizer = selected_visualizer(request, graph_explorer)
     # Both are read once: a message is shown on the page that follows the action, and
     # on no page after it.
     error = request.session.pop("error", None)
     attempt = request.session.pop("attempt", None)
 
     graph = workspace.graph
+    drawing, drawing_error = draw(graph_explorer, visualizer)
     return render(request, "index.html", {
         "title": "Graph Explorer",
         "data_sources": graph_explorer.data_sources,
         "visualizers": graph_explorer.visualizers,
         "selected": selected,
+        "visualizer": visualizer,
+        "drawing": drawing,
+        "drawing_error": drawing_error,
         "parameters": parameter_fields(selected, workspace, attempt),
         "graph": graph,
         "source": workspace.source,
@@ -115,6 +121,59 @@ def parameter_fields(plugin: Optional[DataSourcePlugin], workspace: Workspace,
     return [{"name": name, "value": values.get(name, "")} for name in plugin.get_parameters()]
 
 
+def selected_visualizer(request, graph_explorer: GraphExplorer) -> Optional[VisualizerPlugin]:
+    """
+    Resolves which visualizer draws the Main View: the one this user picked, else the first
+    one installed.
+
+    Unlike the data source, the choice is kept in the session. It is how the viewer likes to
+    see a graph and not a property of the graph, so it stays when another one is loaded.
+
+    :param request: The current request.
+    :type request: HttpRequest
+    :param graph_explorer: The platform the plugin is looked up in.
+    :type graph_explorer: GraphExplorer
+    :return: The selected visualizer, or None if none is installed.
+    :rtype: Optional[VisualizerPlugin]
+    """
+    identifier = request.session.get("visualizer")
+    if identifier:
+        try:
+            return graph_explorer.plugins.get_visualizer(identifier)
+        except KeyError:
+            # Uninstalled since it was picked. The graph is still there to be drawn, so
+            # another one draws it.
+            pass
+
+    visualizers = graph_explorer.visualizers
+    return visualizers[0] if visualizers else None
+
+
+def draw(graph_explorer: GraphExplorer,
+         visualizer: Optional[VisualizerPlugin]) -> Tuple[Optional[str], Optional[str]]:
+    """
+    Has the selected visualizer draw the graph of the active workspace.
+
+    A plugin is code the application knows nothing about, so whatever it raises costs its
+    drawing and not the page. The user can then still pick another visualizer.
+
+    :param graph_explorer: The platform the graph is drawn through.
+    :type graph_explorer: GraphExplorer
+    :param visualizer: The selected visualizer, or None if none is installed.
+    :type visualizer: Optional[VisualizerPlugin]
+    :return: The markup the plugin returned and the error it raised. Both are None when
+        there is nothing to draw: no visualizer, no graph, or a graph without nodes.
+    :rtype: Tuple[Optional[str], Optional[str]]
+    """
+    graph = graph_explorer.active.graph
+    if visualizer is None or graph is None or not graph.nodes:
+        return None, None
+    try:
+        return graph_explorer.render(visualizer.identifier()), None
+    except Exception as error:
+        return None, describe(error)
+
+
 def load(request):
     """
     Loads a graph into the active workspace through the selected data source plugin, with
@@ -147,6 +206,21 @@ def clear(request):
     """
     if request.method == "POST":
         explorer().active.clear()
+    return redirect("index")
+
+
+def choose_visualizer(request):
+    """
+    Keeps the visualizer the user picked, which draws the Main View from then on.
+    """
+    if request.method == "POST":
+        identifier = request.POST.get("visualizer", "")
+        try:
+            explorer().plugins.get_visualizer(identifier)
+        except KeyError as error:
+            request.session["error"] = describe(error)
+        else:
+            request.session["visualizer"] = identifier
     return redirect("index")
 
 
