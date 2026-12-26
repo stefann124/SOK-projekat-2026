@@ -78,9 +78,15 @@ button {
 button.secondary {
     padding: 4px 10px;
     background: #fff;
-    color: #9c2620;
-    border: 1px solid #f2b8b5;
+    color: #3c4149;
+    border: 1px solid #c3c7cd;
     font-size: 13px;
+    white-space: nowrap;
+}
+
+button.danger {
+    color: #9c2620;
+    border-color: #f2b8b5;
 }
 
 /* A form that is only a button, sitting in a line of text. */
@@ -121,4 +127,111 @@ form.inline {
     padding: 10px 14px;
     color: #9c2620;
     font-size: 14px;
+}
+
+/* --- Main View ----------------------------------------------------------- */
+
+.panel-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.panel-head h2,
+.panel-head select {
+    margin: 0;
+}
+
+#main-view {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    height: 600px;
+    background: #fbfbfc;
+    border: 1px solid #e3e5e8;
+    border-radius: 4px;
+    cursor: grab;
+}
+
+#main-view:active {
+    cursor: grabbing;
+}
+
+.canvas-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-top: 8px;
+    font-size: 12px;
+    color: #888d94;
+}
+
+/* The classes a visualizer marks its shapes with. How they look is the platform's (spec 2.3). */
+
+.link {
+    fill: none;
+    stroke: #b9bec7;
+    stroke-width: 1.2px;
+}
+
+/* As wide on the screen at any zoom, or it would not be seen on a graph that is drawn small. */
+.link.hovered {
+    stroke: #2f6feb;
+    stroke-width: 2px;
+    vector-effect: non-scaling-stroke;
+}
+
+.node {
+    cursor: pointer;
+}
+
+.node-shape {
+    fill: #2f6feb;
+    stroke: #fff;
+    stroke-width: 1.5px;
+}
+
+.node:hover .node-shape {
+    fill: #1b4fc0;
+}
+
+.node-label {
+    font: 10px system-ui, sans-serif;
+    fill: #3c4149;
+    text-anchor: middle;
+    /* An outline in the colour of the canvas, under the letters, keeps the edges off them. */
+    stroke: #fbfbfc;
+    stroke-width: 3px;
+    stroke-linejoin: round;
+    paint-order: stroke;
+    /* The text is not part of the node one can grab: it covers the edges and nodes near it. */
+    pointer-events: none;
+}
+
+.tooltip {
+    position: fixed;
+    z-index: 10;
+    box-sizing: border-box;
+    width: max-content;
+    max-width: 340px;
+    /* What does not fit in the window is cut off. The text of the graph has it whole. */
+    max-height: calc(100vh - 16px);
+    overflow: hidden;
+    padding: 8px 10px;
+    background: #1c1e21;
+    color: #f4f5f7;
+    border-radius: 4px;
+    font-size: 12px;
+    line-height: 1.45;
+    /* The details are one item per line. */
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+    pointer-events: none;
+}
+
+.tooltip[hidden] {
+    display: none;
 }
