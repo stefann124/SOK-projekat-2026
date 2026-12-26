@@ -16,9 +16,14 @@
  * this file:
  *
  *   main-view:layout   the nodes have their places: at the start, and after a drag has settled
- *   main-view:zoom     the view moved, by { x, y, k }, over a canvas of { width, height }
+ *   main-view:zoom     another part of the graph is shown: the view moved, by { x, y, k }, or the
+ *                      canvas, of { width, height }, was resized
  *   main-view:ready    everything above is done, and every handler below is in place
  *   graph:select       the node { id } was clicked
+ *
+ * It listens to one itself, and does not ask where it came from:
+ *
+ *   main-view:show     bring the point { x, y } of the graph to the middle of the canvas
  *
  * Every behaviour is a handler with a name: `.zoom` and `.tooltip` on the canvas, `.drag` and
  * `click.select` on each node. After `main-view:ready`, a script can take one off, or put its own
@@ -124,13 +129,7 @@ document.addEventListener("DOMContentLoaded", () => {
         .extent(() => [[0, 0], [canvas.clientWidth, canvas.clientHeight]])
         .on("zoom", ({ transform }) => {
             viewport.attr("transform", transform);
-            announce("main-view:zoom", {
-                x: transform.x,
-                y: transform.y,
-                k: transform.k,
-                width: canvas.clientWidth,
-                height: canvas.clientHeight,
-            });
+            announceView();
         });
 
     svg.call(zoom)
@@ -138,6 +137,23 @@ document.addEventListener("DOMContentLoaded", () => {
         .on("wheel", event => event.preventDefault(), { passive: false });
 
     d3.select("#fit").on("click", () => fit(svg.transition().duration(FIT_DURATION)));
+
+    document.addEventListener("main-view:show",
+        ({ detail }) => zoom.translateTo(svg, detail.x, detail.y));
+
+    // The canvas follows the size of the window. What was in its middle stays there, and more or
+    // less of the graph is seen around it.
+    let size = null;
+    new ResizeObserver(() => {
+        const { x, y, k } = d3.zoomTransform(canvas);
+        zoom.translateTo(svg, (size.width / 2 - x) / k, (size.height / 2 - y) / k);
+    }).observe(canvas);
+
+    function announceView() {
+        const { x, y, k } = d3.zoomTransform(canvas);
+        size = { width: canvas.clientWidth, height: canvas.clientHeight };
+        announce("main-view:zoom", { x, y, k, ...size });
+    }
 
     // Shows the whole graph, in the middle of the canvas.
     function fit(target) {

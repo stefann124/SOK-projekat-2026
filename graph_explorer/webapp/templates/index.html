@@ -3,11 +3,12 @@
 
 {% block head_content %}
     {% comment %}
-        Deferred, so both run once the page is parsed, in this order. D3 is a local copy that is
+        Deferred, so they run once the page is parsed, in this order. D3 is a local copy that is
         not in git (spec 2.1.1), and run.sh downloads it.
     {% endcomment %}
     <script src="{% static 'd3.v7.min.js' %}" defer></script>
     <script src="{% static 'main_view.js' %}" defer></script>
+    <script src="{% static 'bird_view.js' %}" defer></script>
 {% endblock %}
 
 {% block content %}
@@ -16,7 +17,7 @@
         <p class="error" role="alert">{{ error }}</p>
     {% endif %}
 
-    <section class="panel">
+    <section class="panel source">
         <h2>Data source</h2>
         {% if data_sources %}
             <form method="get" action="{% url 'index' %}">
@@ -51,82 +52,113 @@
         {% endif %}
     </section>
 
-    <section class="panel">
-        <div class="panel-head">
-            <h2>Main View</h2>
-            {% if visualizers %}
-                <form method="post" action="{% url 'visualizer' %}" id="visualizer-form">
-                    {% csrf_token %}
-                    <select name="visualizer" aria-label="visualizer" autocomplete="off"
-                            onchange="this.form.submit()">
-                        {% for plugin in visualizers %}
-                            <option value="{{ plugin.identifier }}"
-                                    {% if plugin.identifier == visualizer.identifier %}selected{% endif %}>
-                                {{ plugin.name }}
-                            </option>
-                        {% endfor %}
-                    </select>
-                    <noscript><button type="submit">Draw</button></noscript>
-                </form>
-            {% endif %}
-        </div>
-
+    {% comment %}
+        All three views at once (spec 2.1.1), arranged as in the sketch of the specification. The
+        text stands where the Tree View will.
+    {% endcomment %}
+    <div class="views">
         {% if graph is not None %}
-            <div class="meta">
-                <span>
-                    {{ graph.nodes|length }} nodes, {{ graph.edges|length }} edges
-                    {% if source %}
-                        &middot; loaded with {{ source.name }}
-                        {% for name, value in loaded_with.items %}
-                            &middot; <code>{{ name }}</code> {{ value }}
-                        {% endfor %}
-                    {% endif %}
-                </span>
-                <form method="post" action="{% url 'clear' %}" class="inline">
-                    {% csrf_token %}
-                    <button type="submit" class="secondary danger">Clear</button>
-                </form>
-            </div>
-        {% else %}
-            <p class="empty">Nothing loaded yet.</p>
+            <aside class="side">
+                <section class="panel text">
+                    <h2>Graph as text</h2>
+                    <pre class="text-view">{{ text_view }}</pre>
+                </section>
+
+                {% if drawing %}
+                    <section class="panel">
+                        <h2>Bird View</h2>
+                        {% comment %}
+                            The graph is not drawn twice. <use> shows the drawing of the Main View
+                            again, as it is at every moment, under the scale of the group it is in.
+                        {% endcomment %}
+                        <svg id="bird-view">
+                            <g class="bird-frame" visibility="hidden">
+                                <use href="#drawing"/>
+                                <rect class="bird-window"/>
+                            </g>
+                        </svg>
+                        <p class="hint">
+                            the rectangle is what the Main View shows &middot; drag it, or click
+                            beside it, to look at another part
+                        </p>
+                    </section>
+                {% endif %}
+            </aside>
         {% endif %}
 
-        {% if not visualizers %}
-            <p class="empty">No visualizer plugin is installed yet.</p>
-        {% elif drawing_error %}
-            <p class="error" role="alert">{{ visualizer.name }} could not draw the graph. {{ drawing_error }}</p>
-        {% elif drawing %}
-            <p class="error" role="alert" id="d3-missing" hidden>
-                The graph cannot be drawn, because the local copy of D3.js is missing. Start the
-                application with <code>./run.sh</code>, which downloads it.
-            </p>
-            <noscript><p class="empty">The Main View needs JavaScript.</p></noscript>
-            {% comment %}
-                The platform owns the canvas and the group the zoom moves, and the plugin only what
-                is inside. The group is hidden until main_view.js has given every node its place.
-
-                `safe`, because the plugin has already escaped the values of the document. Escaped
-                again, its markup would be shown as text.
-            {% endcomment %}
-            <svg id="main-view"><g class="viewport" visibility="hidden">{{ drawing|safe }}</g></svg>
-            <div class="canvas-foot">
-                <span>
-                    wheel or double click to zoom &middot; drag the canvas to pan &middot; drag a node
-                    to move it &middot; point at a node or an edge for its details
-                </span>
-                <button type="button" class="secondary" id="fit">Fit to view</button>
+        <section class="panel main">
+            <div class="panel-head">
+                <h2>Main View</h2>
+                {% if visualizers %}
+                    <form method="post" action="{% url 'visualizer' %}" id="visualizer-form">
+                        {% csrf_token %}
+                        <select name="visualizer" aria-label="visualizer" autocomplete="off"
+                                onchange="this.form.submit()">
+                            {% for plugin in visualizers %}
+                                <option value="{{ plugin.identifier }}"
+                                        {% if plugin.identifier == visualizer.identifier %}selected{% endif %}>
+                                    {{ plugin.name }}
+                                </option>
+                            {% endfor %}
+                        </select>
+                        <noscript><button type="submit">Draw</button></noscript>
+                    </form>
+                {% endif %}
             </div>
-            <div id="tooltip" class="tooltip" hidden></div>
-        {% elif graph is not None %}
-            <p class="empty">The graph has no nodes to draw.</p>
-        {% endif %}
-    </section>
 
-    {% if graph is not None %}
-        <section class="panel">
-            <h2>Graph as text</h2>
-            <pre class="text-view">{{ text_view }}</pre>
+            {% if graph is not None %}
+                <div class="meta">
+                    <span>
+                        {{ graph.nodes|length }} nodes, {{ graph.edges|length }} edges
+                        {% if source %}
+                            &middot; loaded with {{ source.name }}
+                            {% for name, value in loaded_with.items %}
+                                &middot; <code>{{ name }}</code> {{ value }}
+                            {% endfor %}
+                        {% endif %}
+                    </span>
+                    <form method="post" action="{% url 'clear' %}" class="inline">
+                        {% csrf_token %}
+                        <button type="submit" class="secondary danger">Clear</button>
+                    </form>
+                </div>
+            {% else %}
+                <p class="empty">Nothing loaded yet.</p>
+            {% endif %}
+
+            {% if not visualizers %}
+                <p class="empty">No visualizer plugin is installed yet.</p>
+            {% elif drawing_error %}
+                <p class="error" role="alert">{{ visualizer.name }} could not draw the graph. {{ drawing_error }}</p>
+            {% elif drawing %}
+                <p class="error" role="alert" id="d3-missing" hidden>
+                    The graph cannot be drawn, because the local copy of D3.js is missing. Start the
+                    application with <code>./run.sh</code>, which downloads it.
+                </p>
+                <noscript><p class="empty">The Main View needs JavaScript.</p></noscript>
+                {% comment %}
+                    The platform owns the canvas and the group the zoom moves, and the plugin only what
+                    is inside. The group is hidden until main_view.js has given every node its place.
+                    The inner one is what the Bird View shows again, without that zoom.
+
+                    `safe`, because the plugin has already escaped the values of the document. Escaped
+                    again, its markup would be shown as text.
+                {% endcomment %}
+                <svg id="main-view">
+                    <g class="viewport" visibility="hidden"><g id="drawing">{{ drawing|safe }}</g></g>
+                </svg>
+                <div class="canvas-foot">
+                    <span>
+                        wheel or double click to zoom &middot; drag the canvas to pan &middot; drag a node
+                        to move it &middot; point at a node or an edge for its details
+                    </span>
+                    <button type="button" class="secondary" id="fit">Fit to view</button>
+                </div>
+                <div id="tooltip" class="tooltip" hidden></div>
+            {% elif graph is not None %}
+                <p class="empty">The graph has no nodes to draw.</p>
+            {% endif %}
         </section>
-    {% endif %}
+    </div>
 
 {% endblock %}

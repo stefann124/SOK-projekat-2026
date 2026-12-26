@@ -93,6 +93,14 @@ class PageTest(TestCase):
         self.assertEqual(response.status_code, 200)
         return response.content.decode()
 
+    def drawing(self, page: str) -> str:
+        """
+        What the visualizer drew, out of the canvas of the Main View.
+        """
+        drawings = re.findall(r'<g id="drawing">(.*?)</g></g>\s*</svg>', page, re.S)
+        self.assertEqual(len(drawings), 1)
+        return drawings[0]
+
     @staticmethod
     def errors(page: str) -> List[str]:
         """
@@ -201,18 +209,15 @@ class TestLoad(PageTest):
         self.assertIsNone(explorer().active.graph)
 
 
-class TestMainView(PageTest):
+class TestViews(PageTest):
     """
-    What the page gives `main_view.js` to work with. What the script does with it needs a
-    browser, and is not tested here.
+    What the page gives `main_view.js` and `bird_view.js` to work with. What the scripts do
+    with it needs a browser, and is not tested here.
     """
 
-    CANVAS = re.compile(r'<svg id="main-view"><g class="viewport"[^>]*>(.*?)</g></svg>', re.S)
-
-    def drawing(self, page: str) -> str:
-        canvases = self.CANVAS.findall(page)
-        self.assertEqual(len(canvases), 1)
-        return canvases[0]
+    @staticmethod
+    def canvases(page: str) -> List[str]:
+        return sorted(re.findall(r'<svg id="([^"]+)"', page))
 
     def test_the_graph_is_drawn_by_the_visualizer(self):
         self.load(CYCLIC)
@@ -230,13 +235,29 @@ class TestMainView(PageTest):
         self.assertIn("10 nodes, 0 edges", page)
         self.assertEqual(self.drawing(page).count('<g class="node"'), 10)
 
+    def test_the_bird_view_shows_that_drawing_again_and_does_not_repeat_it(self):
+        self.load(CYCLIC)
+
+        page = self.page()
+        self.assertEqual(self.canvases(page), ["bird-view", "main-view"])
+        self.assertEqual(re.findall(r'<use href="([^"]+)"', page), ["#drawing"])
+        self.assertEqual(page.count('id="drawing"'), 1)
+        self.assertEqual(page.count('<g class="node"'), 306)
+
+    def test_all_three_views_are_on_the_page_at_once(self):
+        self.load(CYCLIC)
+
+        views = self.page().split('<div class="views">')[1]
+        self.assertEqual(re.findall(r"<h2>(.*?)</h2>", views),
+                         ["Graph as text", "Bird View", "Main View"])
+
     def test_there_is_no_canvas_when_there_is_nothing_to_draw(self):
-        self.assertNotIn('id="main-view"', self.page())
+        self.assertEqual(self.canvases(self.page()), [])
 
         self.load(self.write("[]"))
 
         page = self.page()
-        self.assertNotIn('id="main-view"', page)
+        self.assertEqual(self.canvases(page), [])
         self.assertIn("The graph has no nodes to draw.", page)
 
     def test_without_a_visualizer_the_graph_is_still_there_as_text(self):
@@ -245,7 +266,7 @@ class TestMainView(PageTest):
         with self.installed():
             page = self.page()
 
-        self.assertNotIn('id="main-view"', page)
+        self.assertEqual(self.canvases(page), [])
         self.assertIn("306 nodes, 305 edges", page)
         self.assertIn("people -&gt; person_0:", page)
 
@@ -256,7 +277,7 @@ class TestMainView(PageTest):
             page = self.page()
             self.assertEqual(self.errors(page), ["Broken visualizer could not draw the graph. "
                                                  "RuntimeError: no &lt;ink&gt; left"])
-            self.assertNotIn('id="main-view"', page)
+            self.assertEqual(self.canvases(page), [])
             self.assertIn("306 nodes, 305 edges", page)
             self.assertIn("people -&gt; person_0:", page)
 
@@ -286,8 +307,10 @@ class TestMainView(PageTest):
         scripts = re.findall(r"<script\b[^>]*>", self.page())
 
         self.assertEqual(scripts, ['<script src="/static/d3.v7.min.js" defer>',
-                                   '<script src="/static/main_view.js" defer>'])
-        self.assertIsNotNone(finders.find("main_view.js"))
+                                   '<script src="/static/main_view.js" defer>',
+                                   '<script src="/static/bird_view.js" defer>'])
+        for script in ("main_view.js", "bird_view.js"):
+            self.assertIsNotNone(finders.find(script), script)
 
 
 class TestVisualizerChoice(PageTest):
@@ -303,10 +326,12 @@ class TestVisualizerChoice(PageTest):
         """
         The picker shows the given visualizer, and the graph on the page is its drawing.
         """
-        selected = re.findall(r'<option value="([^"]+)"\s+selected>', page.split("Main View")[1])
+        picker = page.split('id="visualizer-form"')[1].split("</form>")[0]
+        selected = re.findall(r'<option value="([^"]+)"\s+selected>', picker)
         self.assertEqual(selected, [identifier])
-        self.assertEqual("<rect" in page, identifier == "square")
-        self.assertEqual("<circle" in page, identifier == SIMPLE)
+        drawing = self.drawing(page)
+        self.assertEqual("<rect" in drawing, identifier == "square")
+        self.assertEqual("<circle" in drawing, identifier == SIMPLE)
 
     def test_the_first_one_installed_draws_until_another_is_picked(self):
         self.load(ACYCLIC)
