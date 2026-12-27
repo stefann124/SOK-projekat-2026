@@ -14,14 +14,14 @@ pretvaraju u HTML, i Django web aplikacija koja sve to spaja.
 ## Raspodela posla
 
 Posao je podeljen na GitHub issue-e i svaki issue ima tačno jednog izvršioca. Svaki član radi po
-jedan data source i jedan visualizer plugin, a jezgro i web aplikacija su podeljeni po
-funkcionalnostima.
+jedan data source plugin, oba visualizer plugin-a radi Stefan, a jezgro i web aplikacija su
+podeljeni po funkcionalnostima.
 
 | Deo | Stefan Nalčić | Ivan Đuketić |
 |---|---|---|
 | `api` | model grafa, pravilo za naziv čvora | apstrakcije plugin-a, low-code visualizer API |
 | `platform` | prepoznavanje plugin-a, `GraphExplorer` i sklapanje kroz DI | pretraga i filtriranje, workspace-i, CLI |
-| plugin-i | `datasource_json`, `simple_visualizer` | `datasource_xml`, `block_visualizer` |
+| plugin-i | `datasource_json`, `simple_visualizer`, `block_visualizer` | `datasource_xml` |
 | `graph_explorer` | Django aplikacija, Main View, Bird View, smer grana, kontrole layout-a, tabovi workspace-a | Tree View, fokus na sva tri prikaza, traka za pretragu i filter, terminal |
 | testovi | testovi pretrage i filtriranja | testovi komunikacije sa Stub plugin-ima |
 | dokumentacija | primenjeni obrasci | dijagram klasa |
@@ -199,7 +199,7 @@ njemu. Atribut `name` od upita ne zavisi.
 
 Broj, datum i `true`/`false` nikad nisu naziv, ni kad su različiti na svakom čvoru. Tekst u više
 redova postaje naziv u jednom redu. Naziv duži od `max_length` se skraćuje i završava sa `…`. Tu
-dužinu zadaje visualizer, jer u krug i u blok ne staje isto teksta.
+dužinu visualizer sme da promeni. Simple i Block je ne menjaju, pa se čvor u oba zove isto.
 
 ## Data source plugin-i
 
@@ -288,6 +288,7 @@ Platforma graf čita nazad iz oznaka, pa ih svaki visualizer piše na isti nači
 - Grana nema `d`, a čvor nema `transform`: njih računa platforma.
 - Nema `<svg>`, `<style>` ni `<script>`, jer je sav statički sadržaj u platformi. Plugin sme da ima
   samo jinja2 template od kog pravi string.
+- Šta je u čvoru pored `node-shape`, stvar je plugin-a: SVG, ili HTML u `<foreignObject>`.
 - Vrednosti dolaze iz korisnikovog dokumenta, pa moraju biti escape-ovane. Inače bi `<` pokvario
   crtež, a `<script>` iz dokumenta bi se izvršio na stranici.
 
@@ -305,6 +306,26 @@ Jinja2 template se instalira u `templates/` virtuelnog okruženja (`[tool.setupt
 odatle se čita preko `sys.prefix`, kao u `11-app` sa vežbi. Taj folder dele sve komponente, pa ime
 fajla nosi ime plugin-a: `simple-visualizer.html`.
 
+### Block (`block_visualizer`)
+
+Čvor je pravougaonik sa nazivom i, ispod linije, svojim atributima, po jedan u redu
+(spec 2.3.2). Naziv, detalji i grane su isti kao u Simple-u, pa se izborom drugog visualizer-a
+menja samo izgled čvora. Plugin je dodat bez ijedne izmene u platformi i u `main_view.js`.
+
+- **Vrednost je ispisana po svom tipu.** Broj, datum, `true`/`false` i tekst imaju svaki svoju boju,
+  pa se datum `1990-03-14` razlikuje od teksta `"1990-03-14"`. To je i razlika po kojoj ih filter
+  poredi. Plugin samo navede tip (`data-type`), a boje su u CSS-u platforme.
+- **Blok je velik koliko i ono što na njemu piše**, i tu veličinu dobija raspored. Tekst može da
+  izmeri samo pregledač, pa je na bloku font fiksne širine: u njemu je širina reda poznata unapred,
+  iz broja znakova. Visine i veličine slova su zato na dva mesta, u `style.css` i u plugin-u, a test
+  web aplikacije proverava da su iste.
+- **Ograničenje.** Na bloku je najviše 12 redova od po 32 znaka, da jedan čvor sa sto atributa ne
+  pokrije graf. Kad ih ima više, poslednji red kaže koliko ih fali (`+29 more`). Predugačak red
+  se skraćuje tako da ostane i deo naziva i deo vrednosti. Na prelazu mišem se vidi sve.
+- **Tekst je HTML** (`<foreignObject>`), a ne SVG `<text>`. SVG tekst pregledač ponovo raspoređuje
+  na svaki pomeraj, a ovde je to preko hiljadu redova. Na demo grafu je sa SVG tekstom prevlačenje
+  bloka išlo na 12 slika u sekundi, a sa HTML-om na 54.
+
 ## Main View
 
 Main View je centralno platno (spec 2.1.1). String koji vrati visualizer ugradi se u stranicu, a
@@ -320,10 +341,12 @@ svakim visualizer-om.
 | miš na čvoru ili grani | prikazuju se njihovi detalji (`data-details`), a grana se i istakne |
 | dugme **Fit to view** | ceo graf je ponovo u okviru platna |
 
-- **Izbor visualizer-a** je pored naslova. Pamti se u sesiji, jer je to način na koji neko voli da
-  gleda graf, a ne osobina grafa, pa važi i za sledeći učitan graf. Promena crta isti graf u drugom
-  stilu. Visualizer koji padne ostavlja stranicu bez svog crteža, ali sa porukom o grešci i sa
-  svime ostalim, pa može da se izabere drugi.
+- **Izbor visualizer-a** je pored naslova. Dok se ništa ne izabere, crta Simple
+  (`DEFAULT_VISUALIZER` u `webapp/views.py`), a bez njega bilo koji instaliran. "Prvi instaliran" ne
+  bi bio isti na svakom računaru. Izbor se pamti u sesiji, jer je to način na koji neko voli da gleda
+  graf, a ne osobina grafa, pa važi i za sledeći učitan graf. Promena crta isti graf u drugom stilu.
+  Visualizer koji padne ostavlja stranicu bez svog crteža, ali sa porukom o grešci i sa svime
+  ostalim, pa može da se izabere drugi.
 - **Raspored** računa `d3.forceSimulation`. Grane privlače svoje krajeve, čvorovi se međusobno
   odbijaju, a svaki je blago privučen sredini, pa se delovi nepovezanog grafa ne udaljavaju jedan
   od drugog. Sudaranje čuva pravougaonik svakog čvora (`data-width`, `data-height`), i za krugove i
@@ -486,7 +509,8 @@ aplikacija.
 | `datasource_json/tests/test_json_datasource.py` | JSON plugin: platforma ga pronalazi kroz `entry_points` i učitava graf kroz njega, filter poredi tipove koje je plugin dao, čitanje fajla (UTF-8, BOM, opcioni ključevi), poruka za svaku grešku, i demo podaci (više od 200 čvorova, jedan acikličan, jedan cikličan, isti kao što ih skripta generiše, adrese imenovane ulicom, a gradovi, firme i ljudi atributom `name`) |
 | `datasource_json/tests/graph_checks.py` | pomoćne funkcije: grane po id-evima krajeva, čvor po atributu, i da li graf ima ciklus |
 | `simple_visualizer/tests/test_simple_visualizer.py` | simple visualizer: platforma ga pronalazi kroz `entry_points` i njime crta trenutni podgraf, čvor je krug sa jednim nazivom ispod, naziv je onaj koji daje `NodeLabeller`, detalji čvora i grane, veličina pravougaonika, template na svom mestu u okruženju i greška kad ga nema |
-| `graph_explorer/webapp/tests.py` | web aplikacija kroz Django-ov test klijent: plugin-i pronađeni na startu su na stranici, forma traži parametre data source-a, učitan dokument se prikazuje (i cikličan, svaki čvor tačno jednom), svaka greška učitavanja je poruka na stranici a ne 500, neuspeh ostavlja prethodni graf, brisanje grafa, GET ne menja ništa, i forme nose CSRF token koji ih propušta. Za prikaze: na Main View-u je crtež izabranog visualizer-a nad trenutnim podgrafom, Bird View pokazuje na isti crtež i ne ponavlja ga, svi prikazi su na stranici istovremeno, izbor visualizer-a ostaje u sesiji i važi za sledeći graf, visualizer koji padne ne ruši stranicu, a vrednost iz dokumenta ostaje tekst. Testovi ne izvršavaju JavaScript, pa ponašanje iz `main_view.js` i `bird_view.js` ovde nije pokriveno |
+| `block_visualizer/tests/test_block_visualizer.py` | block visualizer: platforma ga pronalazi kroz `entry_points` i njime crta trenutni podgraf, na bloku su naziv i svi atributi, svaki sa tipom svoje vrednosti (datum nije tekst koji isto piše), čvor bez atributa, više atributa nego redova, predugačak naziv ili vrednost, blok je velik koliko i njegov tekst (i za znakove koji zauzimaju dva mesta ili nijedno), detalji grane, i template na svom mestu u okruženju |
+| `graph_explorer/webapp/tests.py` | web aplikacija kroz Django-ov test klijent: plugin-i pronađeni na startu su na stranici, forma traži parametre data source-a, učitan dokument se prikazuje (i cikličan, svaki čvor tačno jednom), svaka greška učitavanja je poruka na stranici a ne 500, neuspeh ostavlja prethodni graf, brisanje grafa, GET ne menja ništa, i forme nose CSRF token koji ih propušta. Za prikaze: na Main View-u je crtež izabranog visualizer-a nad trenutnim podgrafom, Bird View pokazuje na isti crtež i ne ponavlja ga, svi prikazi su na stranici istovremeno, izbor visualizer-a ostaje u sesiji i važi za sledeći graf, bez izbora crta Simple kojim god redom plugin-i bili instalirani, svaki instaliran visualizer o grafu kaže isto (nazivi, detalji, grane), veličine teksta u CSS-u su one sa kojima računa block, visualizer koji padne ne ruši stranicu, a vrednost iz dokumenta ostaje tekst. Testovi ne izvršavaju JavaScript, pa ponašanje iz `main_view.js` i `bird_view.js` ovde nije pokriveno |
 
 ```shell
 ./test.sh                                              # reinstalacija komponenti + svi testovi
@@ -494,6 +518,7 @@ aplikacija.
 python -m unittest discover -s platform/tests          # samo testovi platforme, bez reinstalacije
 python -m unittest discover -s datasource_json/tests   # samo testovi JSON plugin-a
 python -m unittest discover -s simple_visualizer/tests # samo testovi simple visualizer-a
+python -m unittest discover -s block_visualizer/tests  # samo testovi block visualizer-a
 (cd graph_explorer && python manage.py test webapp)    # samo testovi web aplikacije
 ```
 
