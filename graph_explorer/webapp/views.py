@@ -9,6 +9,10 @@ from graph_explorer.api.services import DataSourcePlugin, VisualizerPlugin
 from graph_explorer.platform.composition import GraphExplorer
 from graph_explorer.platform.use_cases import GraphTextView, Workspace
 
+# What draws the graph until the user picks something else. The installed plugins come in the
+# order the file system lists them in, so the first one is not the same on every computer.
+DEFAULT_VISUALIZER = "simple_visualizer"
+
 
 def explorer() -> GraphExplorer:
     """
@@ -123,8 +127,8 @@ def parameter_fields(plugin: Optional[DataSourcePlugin], workspace: Workspace,
 
 def selected_visualizer(request, graph_explorer: GraphExplorer) -> Optional[VisualizerPlugin]:
     """
-    Resolves which visualizer draws the Main View: the one this user picked, else the first
-    one installed.
+    Resolves which visualizer draws the Main View: the one this user picked, else the default
+    one, else any that is installed.
 
     Unlike the data source, the choice is kept in the session. It is how the viewer likes to
     see a graph and not a property of the graph, so it stays when another one is loaded.
@@ -136,17 +140,13 @@ def selected_visualizer(request, graph_explorer: GraphExplorer) -> Optional[Visu
     :return: The selected visualizer, or None if none is installed.
     :rtype: Optional[VisualizerPlugin]
     """
-    identifier = request.session.get("visualizer")
-    if identifier:
-        try:
-            return graph_explorer.plugins.get_visualizer(identifier)
-        except KeyError:
-            # Uninstalled since it was picked. The graph is still there to be drawn, so
-            # another one draws it.
-            pass
-
-    visualizers = graph_explorer.visualizers
-    return visualizers[0] if visualizers else None
+    visualizers = {plugin.identifier(): plugin for plugin in graph_explorer.visualizers}
+    # The picked one can be uninstalled since. The graph is still there to be drawn, so another
+    # one draws it.
+    for identifier in (request.session.get("visualizer"), DEFAULT_VISUALIZER, *visualizers):
+        if identifier in visualizers:
+            return visualizers[identifier]
+    return None
 
 
 def draw(graph_explorer: GraphExplorer,
