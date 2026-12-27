@@ -12,6 +12,7 @@ from django.urls import reverse
 from graph_explorer.api.services import VisualizerPlugin
 from graph_explorer.platform.use_cases import Filter
 from graph_explorer.platform.use_cases.const import VISUALIZER_GROUP
+from graph_explorer.visualizer.block import visualizer as block
 
 from .views import explorer
 
@@ -21,6 +22,7 @@ ACYCLIC = os.path.join(DEMO, "registry_acyclic.json")
 CYCLIC = os.path.join(DEMO, "registry_cyclic.json")
 JSON = "datasource_json"
 SIMPLE = "simple_visualizer"
+BLOCK = "block_visualizer"
 
 
 class SquareVisualizer(VisualizerPlugin):
@@ -223,9 +225,42 @@ class TestViews(PageTest):
         self.load(CYCLIC)
 
         drawing = self.drawing(self.page())
-        self.assertEqual(drawing, explorer().render(explorer().visualizers[0].identifier()))
+        self.assertEqual(drawing, explorer().render(SIMPLE))
         self.assertEqual(drawing.count('<g class="node"'), 306)
         self.assertEqual(drawing.count('<path class="link"'), 1021)
+
+    def test_every_visualizer_tells_the_same_about_the_graph(self):
+        # They differ in how a node looks. What it is called, and what is shown on mouseover,
+        # is not up to the style the user picked.
+        self.load(CYCLIC)
+
+        told = {}
+        for plugin in explorer().visualizers:
+            drawing = self.drawing(self.pick(plugin.identifier()))
+            told[plugin.identifier()] = re.findall(r'data-(id|label|source|target|directed|details)'
+                                                   r'="([^"]*)"', drawing)
+
+        self.assertLessEqual({SIMPLE, BLOCK}, set(told))
+        self.assertEqual(len(told[SIMPLE]), 306 * 3 + 1021 * 4)
+        for identifier, words in told.items():
+            with self.subTest(visualizer=identifier):
+                self.assertEqual(words, told[SIMPLE])
+
+    def test_the_stylesheet_writes_a_block_in_the_sizes_the_plugin_counts_with(self):
+        # The plugin makes the block as large as its text without seeing it, so a size that is
+        # changed on one side only would cut the text off.
+        with open(finders.find("style.css"), encoding="utf-8") as stylesheet:
+            css = stylesheet.read()
+
+        def rule(selector: str) -> str:
+            return css.split(f"\n{selector} {{")[1].split("}")[0]
+
+        self.assertIn(f"font: {block.ATTRIBUTE_SIZE}px/{block.LINE_HEIGHT}px ui-monospace,",
+                      rule(".node-content"))
+        self.assertIn(f"padding: 0 {block.PADDING}px;", rule(".node-content > div"))
+        title = rule(".node-title")
+        self.assertIn(f"font-size: {block.TITLE_SIZE}px;", title)
+        self.assertRegex(title, rf"\bheight: {block.TITLE_HEIGHT}px;")
 
     def test_what_is_left_after_a_query_is_what_is_drawn(self):
         self.load(CYCLIC)
@@ -333,10 +368,20 @@ class TestVisualizerChoice(PageTest):
         self.assertEqual("<rect" in drawing, identifier == "square")
         self.assertEqual("<circle" in drawing, identifier == SIMPLE)
 
-    def test_the_first_one_installed_draws_until_another_is_picked(self):
+    def test_the_simple_one_draws_until_another_is_picked(self):
+        self.load(ACYCLIC)
+        simple = explorer().plugins.get_visualizer(SIMPLE)
+
+        # In whatever order the file system lists what is installed.
+        for order in ((simple, SquareVisualizer()), (SquareVisualizer(), simple)):
+            with self.installed(*order):
+                self.assert_drawn_by(self.page(), SIMPLE)
+
+    def test_without_the_simple_one_another_draws(self):
         self.load(ACYCLIC)
 
-        self.assert_drawn_by(self.page(), SIMPLE)
+        with self.installed(SquareVisualizer()):
+            self.assert_drawn_by(self.page(), "square")
 
     def test_picking_another_redraws_the_same_graph(self):
         self.load(CYCLIC)

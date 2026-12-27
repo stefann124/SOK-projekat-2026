@@ -321,6 +321,68 @@ form.inline {
     fill: #1b4fc0;
 }
 
+/* A node with text on it: paper, and not ink. What is written there stays readable while the node
+   is pointed at. */
+.node-box {
+    fill: #fff;
+    stroke: #2f6feb;
+}
+
+.node:hover .node-box {
+    fill: #eaf1fe;
+    stroke: #1b4fc0;
+}
+
+/* The text on such a node. A visualizer cannot measure it. In a fixed-width font it knows how wide
+   the text is, and makes the box that large: the sizes, the heights and the padding here are the
+   ones block_visualizer counts with (visualizer.py). */
+.node-content {
+    font: 9px/12px ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace;
+    white-space: nowrap;
+    color: #666b73;
+    pointer-events: none;
+}
+
+.node-content > div {
+    padding: 0 6px;
+}
+
+.node-title {
+    box-sizing: border-box;
+    height: 20px;
+    font-size: 10px;
+    font-weight: 600;
+    line-height: 20px;
+    text-align: center;
+    color: #1c1e21;
+}
+
+.node-title:not(:last-child) {
+    margin-bottom: 3px;
+    border-bottom: 1px solid #c9d8f7;
+}
+
+.node-more {
+    font-style: italic;
+}
+
+/* By its type, so that the date 1990-03-14 and a text that says the same do not look alike. */
+.node-value {
+    color: #1c1e21;
+}
+
+.node-value[data-type="number"] {
+    color: #0b6b52;
+}
+
+.node-value[data-type="date"] {
+    color: #7b2fb5;
+}
+
+.node-value[data-type="boolean"] {
+    color: #a8430a;
+}
+
 .node-label {
     font: 10px system-ui, sans-serif;
     fill: #3c4149;
