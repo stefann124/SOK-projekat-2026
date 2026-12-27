@@ -8,7 +8,9 @@
  * is the markup contract from the README:
  *
  *   .node   data-id, data-details, and data-width and data-height, the box others stay out of
- *   .link   data-source, data-target, data-details
+ *   .link   data-source, data-target, data-directed, data-details
+ *
+ * and the element of class `node-shape` in every node, whose border an arrowhead ends at.
  *
  * The plugin writes no coordinates. Where a node stands and how an edge runs is decided here.
  *
@@ -52,6 +54,13 @@ document.addEventListener("DOMContentLoaded", () => {
     const FIT_MAX_SCALE = 1.5;
     const FIT_DURATION = 350;
 
+    // The line of a directed edge stops this far from its target. The tip of the arrowhead reaches
+    // that much further than the line (index.html).
+    const ARROW_TIP = 1.6;
+    // On a graph drawn small an arrowhead cannot be seen. The one of the edge that is pointed at is
+    // at least this many pixels long.
+    const HOVERED_ARROW = 11;
+
     // A press that moves less than this many pixels is a click and not a drag.
     const CLICK_DISTANCE = 4;
     // How far from an edge the pointer still counts as being on it.
@@ -88,11 +97,28 @@ document.addEventListener("DOMContentLoaded", () => {
         element,
         source: nodesById.get(element.dataset.source),
         target: nodesById.get(element.dataset.target),
+        directed: element.dataset.directed === "true",
     }));
 
     // From here on every element carries its node or edge, and D3 hands it to the functions below.
     nodeElements.data(nodes);
     linkElements.data(links);
+
+    // The border of each node, measured on what the visualizer drew: a rectangle around the origin
+    // with rounded corners. A circle is one too, with nothing but corners.
+    nodeElements.each(function (node) {
+        const shape = this.querySelector(".node-shape");
+        const { width, height } = shape.getBBox();
+        const rounding = shape.r || shape.rx;
+        const corner = rounding ? Math.min(rounding.baseVal.value, width / 2, height / 2) : 0;
+        // The line around a shape is half outside of it.
+        const outline = parseFloat(getComputedStyle(shape).strokeWidth) / 2;
+        node.border = {
+            x: width / 2 + outline,
+            y: height / 2 + outline,
+            corner: corner && corner + outline,
+        };
+    });
 
     // --- layout -------------------------------------------------------------
 
@@ -118,9 +144,44 @@ document.addEventListener("DOMContentLoaded", () => {
     place();
 
     function place() {
-        linkElements.attr("d", ({ source, target }) =>
-            `M${source.x},${source.y}L${target.x},${target.y}`);
+        linkElements.attr("d", link => {
+            const [x, y] = endOf(link, link.source);
+            return `M${link.source.x},${link.source.y}L${x},${y}`;
+        });
         nodeElements.attr("transform", node => `translate(${node.x},${node.y})`);
+    }
+
+    // --- the ends of the edges ----------------------------------------------
+    // An edge runs between the middles of its nodes, and the nodes are painted over it. A directed
+    // one stops before its target, or the arrowhead would be under it.
+
+    // Where an edge that comes to its target from the given point ends.
+    function endOf({ target, directed }, from) {
+        const dx = target.x - from.x;
+        const dy = target.y - from.y;
+        const length = Math.hypot(dx, dy);
+        if (!directed || !length) {
+            return [target.x, target.y];
+        }
+        // Where the nodes overlap there is no room for the arrowhead. The edge then stays where it
+        // starts, and does not turn around.
+        const left = Math.max(0, length - ARROW_TIP
+            - distanceToBorder(target.border, Math.abs(dx) / length, Math.abs(dy) / length));
+        return [from.x + left * dx / length, from.y + left * dy / length];
+    }
+
+    // How far the border is from the middle in the direction (dx, dy) of length 1. All four quarters
+    // of the shape are the same, so the direction is the one in the first of them.
+    function distanceToBorder({ x, y, corner }, dx, dy) {
+        const toSide = Math.min(x / dx, y / dy);
+        // The corner is a part of the circle around this point.
+        const cornerX = x - corner;
+        const cornerY = y - corner;
+        if (toSide * dx <= cornerX || toSide * dy <= cornerY) {
+            return toSide;
+        }
+        const along = dx * cornerX + dy * cornerY;
+        return along + Math.sqrt(along ** 2 - cornerX ** 2 - cornerY ** 2 + corner ** 2);
     }
 
     // --- pan and zoom -------------------------------------------------------
@@ -208,6 +269,8 @@ document.addEventListener("DOMContentLoaded", () => {
     // --- details on mouseover -----------------------------------------------
 
     const tooltip = d3.select("#tooltip");
+    const hoveredArrow = svg.select("#arrowhead-hovered");
+    const arrowSize = Number(hoveredArrow.attr("markerWidth"));
 
     svg.on("mousemove.tooltip", event => {
         const node = event.target.closest(".node");
@@ -250,6 +313,8 @@ document.addEventListener("DOMContentLoaded", () => {
         viewport.select(".link.hovered").classed("hovered", false);
         if (link) {
             link.classList.add("hovered");
+            const size = Math.max(arrowSize, HOVERED_ARROW / d3.zoomTransform(canvas).k);
+            hoveredArrow.attr("markerWidth", size).attr("markerHeight", size);
         }
     }
 
