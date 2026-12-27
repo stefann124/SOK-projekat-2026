@@ -124,6 +124,18 @@ class TestMarkupContract(unittest.TestCase):
                                  for outer in shape.inside if "node" in outer.classes)
                 self.assertEqual(shapes, Counter(ids(graph)))
 
+    def test_the_shape_of_a_node_is_around_its_origin(self):
+        # The platform moves a node by its origin, and measures the shape from there to end an
+        # arrowhead at its border.
+        for drawing, _, elements in self.drawings:
+            with self.subTest(**drawing):
+                for shape in of_class(elements, "node-shape"):
+                    x, y, width, height = (float(shape.attributes.get(name, 0))
+                                           for name in ("x", "y", "width", "height"))
+                    self.assertEqual((x, y), (-width / 2, -height / 2))
+                    self.assertEqual([name for name in ("cx", "cy", "transform")
+                                      if name in shape.attributes], [])
+
     def test_the_details_hold_every_attribute(self):
         for drawing, graph, elements in self.drawings:
             with self.subTest(**drawing):
