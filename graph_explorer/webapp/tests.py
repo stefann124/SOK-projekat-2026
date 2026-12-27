@@ -262,6 +262,20 @@ class TestViews(PageTest):
         self.assertIn(f"font-size: {block.TITLE_SIZE}px;", title)
         self.assertRegex(title, rf"\bheight: {block.TITLE_HEIGHT}px;")
 
+    def test_an_edge_that_is_directed_gets_an_arrowhead_of_the_platform(self):
+        # The visualizer says which edges are directed, and nothing about arrowheads. The rules
+        # that hand them out are in the stylesheet, and what they name is on the page, once.
+        self.load(CYCLIC)
+
+        page = self.page()
+        with open(finders.find("style.css"), encoding="utf-8") as stylesheet:
+            rules = re.findall(r"([^{}/]+) \{\s*marker-end: url\(#([^)]+)\);\s*\}", stylesheet.read())
+        self.assertEqual([(selector.strip(), marker) for selector, marker in rules], [
+            ('.link[data-directed="true"]', "arrowhead"),
+            ('.link[data-directed="true"].hovered', "arrowhead-hovered")])
+        self.assertEqual(re.findall(r'<marker id="([^"]+)"', page), ["arrowhead", "arrowhead-hovered"])
+        self.assertNotIn("marker", self.drawing(page))
+
     def test_what_is_left_after_a_query_is_what_is_drawn(self):
         self.load(CYCLIC)
         explorer().apply(Filter.parse("type == City"))

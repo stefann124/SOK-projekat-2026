@@ -145,6 +145,22 @@
                     again, its markup would be shown as text.
                 {% endcomment %}
                 <svg id="main-view">
+                    {% comment %}
+                        What a directed edge ends in. style.css gives it to every edge a visualizer
+                        marks as directed. The line stops at refX, where the arrowhead is as wide as
+                        the line, so that nothing blunts the tip. The second one is for the edge
+                        that is pointed at.
+                    {% endcomment %}
+                    <defs>
+                        <marker id="arrowhead" viewBox="0 0 10 10" refX="8" refY="5" orient="auto"
+                                markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8">
+                            <path d="M0,1L10,5L0,9Z"/>
+                        </marker>
+                        <marker id="arrowhead-hovered" viewBox="0 0 10 10" refX="8" refY="5" orient="auto"
+                                markerUnits="userSpaceOnUse" markerWidth="8" markerHeight="8">
+                            <path d="M0,1L10,5L0,9Z"/>
+                        </marker>
+                    </defs>
                     <g class="viewport" visibility="hidden"><g id="drawing">{{ drawing|safe }}</g></g>
                 </svg>
                 <div class="canvas-foot">

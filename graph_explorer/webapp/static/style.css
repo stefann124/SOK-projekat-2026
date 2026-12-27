@@ -301,6 +301,25 @@ form.inline {
     vector-effect: non-scaling-stroke;
 }
 
+/* A visualizer says that an edge is directed, and gets an arrowhead for it. Both are defined in
+   index.html. */
+.link[data-directed="true"] {
+    marker-end: url(#arrowhead);
+}
+
+.link[data-directed="true"].hovered {
+    marker-end: url(#arrowhead-hovered);
+}
+
+/* Darker than the line, or it would not stand out where many of them meet. */
+#arrowhead {
+    fill: #8d95a3;
+}
+
+#arrowhead-hovered {
+    fill: #2f6feb;
+}
+
 .node {
     cursor: pointer;
 }

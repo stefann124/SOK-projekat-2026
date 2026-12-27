@@ -13,8 +13,9 @@ from graph_explorer.api.services import NodeLabeller, VisualizerPlugin
 TEMPLATE_PATH = os.path.join(sys.prefix, "templates", "simple-visualizer.html")
 
 NODE_RADIUS = 9
-# How far under the centre of the circle the baseline of the label is.
-LABEL_OFFSET = NODE_RADIUS + 13
+# How far under the centre of the circle the baseline of the label is. The arrowhead of an edge
+# that comes from below fits between the two.
+LABEL_OFFSET = NODE_RADIUS + 16
 # Roughly how wide one character of the label is. The text is measured by the browser and
 # not here, so this only has to be close enough for the box the layout keeps free.
 CHARACTER_WIDTH = 6.5
