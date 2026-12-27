@@ -1,0 +1,32 @@
+{#
+  Block visualizer (spec 2.3.2): a node is a rectangle with its name and, under it, its
+  attributes.
+
+  The markup contract is the same as for every visualizer. The block is drawn around the
+  origin, because the platform moves the whole group to where the node stands.
+
+  The text is HTML in the rectangle, and not SVG text. A browser lays SVG text out again
+  whenever anything around it moves, and with every attribute written out that is thousands
+  of lines on every frame. HTML it lays out once.
+#}
+<g class="links">
+{%- for edge in edges %}
+  <path class="link" data-source="{{ edge.source }}" data-target="{{ edge.target }}" data-directed="{{ edge.directed }}" data-details="{{ edge.details }}"></path>
+{%- endfor %}
+</g>
+<g class="nodes">
+{%- for node in nodes %}
+  <g class="node" data-id="{{ node.id }}" data-label="{{ node.label }}" data-details="{{ node.details }}" data-width="{{ node.width }}" data-height="{{ node.height }}">
+    <rect class="node-shape node-box" x="{{ -node.width / 2 }}" y="{{ -node.height / 2 }}" width="{{ node.width }}" height="{{ node.height }}" rx="3"></rect>
+    <foreignObject class="node-content" x="{{ -node.width / 2 }}" y="{{ -node.height / 2 }}" width="{{ node.width }}" height="{{ node.height }}">
+      <div class="node-title">{{ node.label }}</div>
+{%- for line in node.lines %}
+      <div class="node-attribute">{{ line.name }}: <span class="node-value" data-type="{{ line.type }}">{{ line.value }}</span></div>
+{%- endfor %}
+{%- if node.hidden %}
+      <div class="node-more">+{{ node.hidden }} more</div>
+{%- endif %}
+    </foreignObject>
+  </g>
+{%- endfor %}
+</g>
