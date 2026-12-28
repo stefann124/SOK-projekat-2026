@@ -38,7 +38,25 @@ def large() -> Graph:
     return graph
 
 
-GRAPHS = {**ALL_KINDS, "empty": Graph, "hostile values": hostile, "large, cyclic": large}
+def sharing(directed: bool) -> Graph:
+    """
+    Edges that share both of their ends: `a` to `b` twice and back once, and two loops on `b`.
+    Only the label tells those that run the same way apart.
+    """
+    graph = Graph(directed=directed)
+    nodes = {name: Node(name, {"name": name}) for name in "ab"}
+    for node in nodes.values():
+        graph.add_node(node)
+    for label, (source, target) in {"first": "ab", "back": "ba", "second": "ab",
+                                    "loop": "bb", "other loop": "bb"}.items():
+        graph.add_edge(Edge(nodes[source], nodes[target], directed=directed,
+                            attributes={"label": f"<{label}>"}))
+    return graph
+
+
+GRAPHS = {**ALL_KINDS, "empty": Graph, "hostile values": hostile, "large, cyclic": large,
+          "edges that share their ends, directed": lambda: sharing(True),
+          "edges that share their ends, undirected": lambda: sharing(False)}
 
 
 class TestMarkupContract(unittest.TestCase):
@@ -90,6 +108,22 @@ class TestMarkupContract(unittest.TestCase):
                     Counter((edge.source.id, edge.target.id) for edge in graph.edges))
                 for link in links:
                     self.assertEqual([outer.classes for outer in link.inside], [["links"]])
+
+    def test_edges_that_share_their_ends_keep_their_own_details(self):
+        # The platform bows them apart, so that each can be pointed at, and shows what its own
+        # path says. In an undirected graph it draws one line and shows the details of them all,
+        # which it can only do if the visualizer has not merged them itself.
+        for drawing, graph, elements in self.drawings:
+            if not drawing["graph"].startswith("edges that share their ends"):
+                continue
+            with self.subTest(**drawing):
+                links = of_class(elements, "link")
+                self.assertEqual(len(links), len(graph.edges))
+                for edge in graph.edges:
+                    label = edge.attributes["label"]
+                    told = [(link.attributes["data-source"], link.attributes["data-target"])
+                            for link in links if label in link.attributes["data-details"]]
+                    self.assertEqual(told, [(edge.source.id, edge.target.id)])
 
     def test_every_edge_states_its_direction(self):
         for drawing, graph, elements in self.drawings:
