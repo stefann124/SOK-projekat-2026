@@ -12,7 +12,8 @@
  *
  * and the element of class `node-shape` in every node, whose border an arrowhead ends at.
  *
- * The plugin writes no coordinates. Where a node stands and how an edge runs is decided here.
+ * The plugin writes no coordinates. Where a node stands and how an edge runs is decided here: an
+ * edge is a line, or a curve where the line would lie on top of another edge or have no length.
  *
  * The rest of the page follows the Main View through events on `document`, and never through
  * this file:
@@ -57,14 +58,32 @@ document.addEventListener("DOMContentLoaded", () => {
     // The line of a directed edge stops this far from its target. The tip of the arrowhead reaches
     // that much further than the line (index.html).
     const ARROW_TIP = 1.6;
+    // A curve is done with bending this far from its target, so that the whole arrowhead is seen.
+    const ARROW_ROOM = 12;
     // On a graph drawn small an arrowhead cannot be seen. The one of the edge that is pointed at is
     // at least this many pixels long.
     const HOVERED_ARROW = 11;
+
+    // Edges between the same two nodes bow away from the straight line between them, by this share
+    // of its length, and every further one in the same direction by as much again. Half of that is
+    // how far the curve really gets. A share and not a number of units, so that two edges meet
+    // their node at the same angle however long they are.
+    const BEND = 0.2;
+    // How far above its node a self-loop reaches. Every further one reaches that much more.
+    const LOOP_REACH = 16;
+    // On a large node the loop goes around the corner and not around the whole node: it starts and
+    // ends at most this far from the corner.
+    const LOOP_INSET = 14;
+    // What an edge is drawn with, by how many points come after its start: a line, a quadratic or a
+    // cubic curve.
+    const COMMANDS = { 1: "L", 2: "Q", 3: "C" };
 
     // A press that moves less than this many pixels is a click and not a drag.
     const CLICK_DISTANCE = 4;
     // How far from an edge the pointer still counts as being on it.
     const LINK_REACH = 4;
+    // So many that the longest curves of a large graph are not off by more than that.
+    const CURVE_PIECES = 32;
     const TOOLTIP_OFFSET = 14;
 
     const canvas = document.querySelector("#main-view");
@@ -89,16 +108,44 @@ document.addEventListener("DOMContentLoaded", () => {
     }));
     const nodesById = new Map(nodes.map(node => [node.id, node]));
 
-    // An edge without one of its ends has no place to be drawn at, and would stop the layout.
-    const linkElements = viewport.selectAll(".link").filter(function () {
-        return nodesById.has(this.dataset.source) && nodesById.has(this.dataset.target);
-    });
-    const links = linkElements.nodes().map(element => ({
-        element,
-        source: nodesById.get(element.dataset.source),
-        target: nodesById.get(element.dataset.target),
-        directed: element.dataset.directed === "true",
-    }));
+    const edges = viewport.selectAll(".link").nodes()
+        .map(element => ({
+            element,
+            source: nodesById.get(element.dataset.source),
+            target: nodesById.get(element.dataset.target),
+            directed: element.dataset.directed === "true",
+        }))
+        // An edge without one of its ends has no place to be drawn at, and would stop the layout.
+        .filter(({ source, target }) => source && target);
+
+    // Edges between the same two nodes, whichever way they run, would lie on top of each other, so
+    // they are looked at together.
+    const pairs = d3.group(edges,
+        ({ source, target }) => JSON.stringify([source.id, target.id].sort()));
+    const links = Array.from(pairs.values())
+        .flatMap(pair => pair[0].directed ? apart(pair) : merged(pair));
+    const linkElements = d3.selectAll(links.map(link => link.element));
+
+    // Each edge gets a lane, counted from 1 in its own direction, or 0 for the straight line of an
+    // edge that is alone. Opposite edges can be in the same lane: they bow to opposite sides.
+    function apart(pair) {
+        const taken = new Map();
+        for (const link of pair) {
+            const lane = (taken.get(link.source) ?? 0) + 1;
+            taken.set(link.source, lane);
+            link.lane = pair.length > 1 ? lane : 0;
+        }
+        return pair;
+    }
+
+    // In an undirected graph A--B and B--A are the same edge (spec 2.1.1), so there is one line for
+    // both, and it tells the details of both.
+    function merged([line, ...others]) {
+        const details = [line, ...others].map(({ element }) => element.dataset.details);
+        line.element.dataset.details = [...new Set(details)].join("\n\n");
+        others.forEach(({ element }) => element.remove());
+        return [{ ...line, lane: 0 }];
+    }
 
     // From here on every element carries its node or edge, and D3 hands it to the functions below.
     nodeElements.data(nodes);
@@ -145,29 +192,91 @@ document.addEventListener("DOMContentLoaded", () => {
 
     function place() {
         linkElements.attr("d", link => {
-            const [x, y] = endOf(link, link.source);
-            return `M${link.source.x},${link.source.y}L${x},${y}`;
+            link.route = routeOf(link);
+            const [start, ...others] = link.route;
+            return `M${start}${COMMANDS[others.length]}${others.join(" ")}`;
         });
         nodeElements.attr("transform", node => `translate(${node.x},${node.y})`);
     }
 
-    // --- the ends of the edges ----------------------------------------------
+    // --- how an edge runs ---------------------------------------------------
     // An edge runs between the middles of its nodes, and the nodes are painted over it. A directed
     // one stops before its target, or the arrowhead would be under it.
 
+    // The points an edge is drawn by: where it starts, what it bends towards, and where it ends.
+    // Without a point to bend towards it is a line, with one a quadratic curve, with two a cubic.
+    function routeOf(link) {
+        const { source, target, lane } = link;
+        if (source === target) {
+            return loopOf(link);
+        }
+        const start = [source.x, source.y];
+        if (!lane) {
+            return [start, endOf(link, start)];
+        }
+        // Off the middle of the line, to the right of the way the edge runs. For B->A, which runs
+        // the other way, that is the other side.
+        const bend = outside(target, ARROW_ROOM, [
+            (source.x + target.x) / 2 - BEND * lane * (target.y - source.y),
+            (source.y + target.y) / 2 + BEND * lane * (target.x - source.x),
+        ]);
+        return [start, bend, endOf(link, bend)];
+    }
+
+    // A self-loop goes around the upper right corner of its node, up out of it and back in from the
+    // right. The label of a node, if it has one outside, is usually under it.
+    function loopOf({ source: { x, y, border }, directed, lane }) {
+        // In the rounded part of a corner the side would not be where the loop expects it. A circle
+        // is rounded all the way, so its loop starts in the middle.
+        const inset = Math.max(border.corner, Math.min(border.x, border.y, LOOP_INSET));
+        const startX = x + border.x - inset;
+        const startY = y - border.y + inset;
+        // Of the two points a cubic curve bends towards, it gets 4/9 of the way to each. A loop
+        // that is alone on its node reaches as far as the first of several.
+        const out = (inset + LOOP_REACH * Math.max(1, lane)) * 9 / 4;
+        return [
+            [startX, startY],
+            [startX, startY - out],
+            [startX + out, startY],
+            [directed ? x + border.x + ARROW_TIP : startX, startY],
+        ];
+    }
+
     // Where an edge that comes to its target from the given point ends.
     function endOf({ target, directed }, from) {
-        const dx = target.x - from.x;
-        const dy = target.y - from.y;
-        const length = Math.hypot(dx, dy);
-        if (!directed || !length) {
+        if (!directed) {
             return [target.x, target.y];
         }
-        // Where the nodes overlap there is no room for the arrowhead. The edge then stays where it
-        // starts, and does not turn around.
-        const left = Math.max(0, length - ARROW_TIP
-            - distanceToBorder(target.border, Math.abs(dx) / length, Math.abs(dy) / length));
-        return [from.x + left * dx / length, from.y + left * dy / length];
+        const end = onTheWay(target, ARROW_TIP, from);
+        // Where the nodes overlap there is no room for the arrowhead. The edge then stays at that
+        // point, and does not turn around.
+        return isFarther(target, end, from) ? from : end;
+    }
+
+    // The point itself, or, if it is under the node or closer to it than that, the first one on
+    // the same side that is not. The middle between a small block and a large one next to it is
+    // under the large one.
+    function outside(node, distance, point) {
+        const closest = onTheWay(node, distance, point);
+        return isFarther(node, closest, point) ? closest : point;
+    }
+
+    // The point at the given distance from the border of a node, on the line from its middle
+    // through the given point.
+    function onTheWay({ x, y, border }, distance, [fromX, fromY]) {
+        const dx = fromX - x;
+        const dy = fromY - y;
+        const length = Math.hypot(dx, dy);
+        if (!length) {
+            return [x, y];
+        }
+        const out = distance
+            + distanceToBorder(border, Math.abs(dx) / length, Math.abs(dy) / length);
+        return [x + out * dx / length, y + out * dy / length];
+    }
+
+    function isFarther({ x, y }, [ax, ay], [bx, by]) {
+        return Math.hypot(ax - x, ay - y) > Math.hypot(bx - x, by - y);
     }
 
     // How far the border is from the middle in the direction (dx, dy) of length 1. All four quarters
@@ -290,23 +399,52 @@ document.addEventListener("DOMContentLoaded", () => {
         const [x, y] = d3.pointer(event, viewport.node());
         let reach = LINK_REACH / Math.max(1, d3.zoomTransform(canvas).k);
         let nearest = null;
-        for (const link of links) {
-            const distance = distanceToSegment(x, y, link.source, link.target);
+        for (const { element, route } of links) {
+            // An edge never leaves the box around its points, and most boxes are nowhere near.
+            const away = [x, y].some((at, axis) => route.every(point => point[axis] > at + reach)
+                || route.every(point => point[axis] < at - reach));
+            if (away) {
+                continue;
+            }
+            const distance = distanceToRoute(x, y, route);
             if (distance < reach) {
                 reach = distance;
-                nearest = link.element;
+                nearest = element;
             }
         }
         return nearest;
     }
 
-    function distanceToSegment(x, y, from, to) {
-        const dx = to.x - from.x;
-        const dy = to.y - from.y;
+    // A curve is measured as a chain of short segments, and a line is one already.
+    function distanceToRoute(x, y, route) {
+        const pieces = route.length > 2 ? CURVE_PIECES : 1;
+        let distance = Infinity;
+        let from = route[0];
+        for (let piece = 1; piece <= pieces; piece++) {
+            const to = pointAlong(route, piece / pieces);
+            distance = Math.min(distance, distanceToSegment(x, y, from, to));
+            from = to;
+        }
+        return distance;
+    }
+
+    // The point at the given share of a curve, from 0 at its start to 1 at its end: between every
+    // two neighbouring points the one at that share, and so on until one is left (de Casteljau).
+    function pointAlong(points, share) {
+        while (points.length > 1) {
+            points = d3.pairs(points, ([ax, ay], [bx, by]) =>
+                [ax + share * (bx - ax), ay + share * (by - ay)]);
+        }
+        return points[0];
+    }
+
+    function distanceToSegment(x, y, [fromX, fromY], [toX, toY]) {
+        const dx = toX - fromX;
+        const dy = toY - fromY;
         // Where along the segment the closest point is, from 0 at its start to 1 at its end.
-        const along = ((x - from.x) * dx + (y - from.y) * dy) / (dx * dx + dy * dy || 1);
+        const along = ((x - fromX) * dx + (y - fromY) * dy) / (dx * dx + dy * dy || 1);
         const clamped = Math.max(0, Math.min(1, along));
-        return Math.hypot(x - from.x - clamped * dx, y - from.y - clamped * dy);
+        return Math.hypot(x - fromX - clamped * dx, y - fromY - clamped * dy);
     }
 
     function highlight(link) {

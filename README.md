@@ -355,7 +355,8 @@ svakim visualizer-om.
 - **Veličina.** Raspored demo grafa (306 čvorova, 1021 grana) traje oko 0.9 s, a grafa od 1000
   čvorova i 3500 grana oko 2 s.
 - **Grana pod mišem.** Na umanjenom grafu grana je tanja od piksela i u nju se ne može pogoditi, pa
-  se računa najbliža grana, ako je dovoljno blizu.
+  se računa najbliža grana, ako je dovoljno blizu. Za krivu se računa rastojanje do same krive, pa se
+  od dve grane između ista dva čvora istakne ona na koju je pokazano.
 - **Smer grane.** Usmerena grana se završava strelicom koja vrhom dodiruje ivicu ciljnog čvora, a
   neusmerena je obična linija. Visualizer samo navede smer (`data-directed`), a strelicu daje
   platforma: `<marker>` je u `index.html`, a pravilo ko je dobija u `style.css`. Ivica se meri na
@@ -364,7 +365,15 @@ svakim visualizer-om.
   za blok. Svaki drugi oblik se meri kao pravougaonik oko njega.
 - **Istaknuta grana** dobija i istaknutu strelicu, koja je na ekranu duga najmanje 11 piksela. Tako se
   na prelazu mišem smer vidi i kad je graf toliko umanjen da se ostale strelice ne vide.
-- Dve grane između ista dva čvora još stoje jedna preko druge, sa strelicom na svakom kraju.
+- **Grane između ista dva čvora** se ne preklapaju (spec 2.1.1). Grana koja je sama u svom paru je
+  prava linija, a ona koja par deli je kriva, savijena desno od svog smera. `A->B` i `B->A` idu u
+  suprotnim smerovima, pa se istim pravilom savijaju na suprotne strane. Druga grana u istom smeru
+  savija se dvaput više. Strelica krive gleda u sredinu ciljnog čvora i staje na njegovu ivicu, a
+  kriva se ispravlja dovoljno rano da cela strelica ostane van čvora, i kad mali blok stoji uz veliki.
+- **Petlja** (grana od čvora do njega samog) ide oko gornjeg desnog ćoška svog čvora, a svaka
+  sledeća oko prethodne. Ne raste sa čvorom, pa i na velikom bloku ostaje mala i uz njega.
+- **Neusmeren graf.** `A--B` i `B--A` su u njemu ista grana (kao `Edge.__eq__` u modelu), pa se crta
+  jedna linija, a na prelazu mišem se vide detalji obe.
 
 ### Događaji i ponašanja
 
@@ -509,7 +518,7 @@ aplikacija.
 | `test_query_chain.py` | upiti jedan za drugim (G1 → G2 → G3): pretraga i filter u bilo kom redosledu, atribut koji je nestao sa svojim čvorovima, greška tipa posle upita koji su suzili graf, i vrednost koju dokument prihvata nije greška ni kad u podgrafu više nema njenog tipa |
 | `test_workspace.py` | workspace: učitavanje, lanac upita, uklanjanje upita iz sredine, `reset`, `clear`, neuspeo upit ne menja stanje, nezavisni workspace-i i `WorkspaceService` |
 | `test_text_view.py` | tekst grafa (`GraphTextView`): atributi i grane sa labelom, izbor korena i čvorovi do kojih se od njega ne stiže, ciklus i petlja kao `(already shown)`, svaki čvor razvijen tačno jednom na svakoj vrsti grafa iz `graphs.py`, neusmerena grana iz oba kraja ali ne nazad, i dugačak lanac bez udaranja u granicu rekurzije |
-| `test_markup_contract.py` | ugovor o oznakama (tabela gore) nad svakim **instaliranim** visualizer-om: redosled grupa, svaka grana i svaki čvor tačno jednom sa svojim atributima, jedan `node-shape` po čvoru i to oko koordinatnog početka, bez koordinata i statičkog sadržaja. Crta sve vrste grafa iz `graphs.py`, prazan graf, cikličan graf od 250 čvorova i graf čije vrednosti pokušavaju da ubace svoje oznake |
+| `test_markup_contract.py` | ugovor o oznakama (tabela gore) nad svakim **instaliranim** visualizer-om: redosled grupa, svaka grana i svaki čvor tačno jednom sa svojim atributima, i grane koje dele oba kraja svaka sa svojim detaljima, jedan `node-shape` po čvoru i to oko koordinatnog početka, bez koordinata i statičkog sadržaja. Crta sve vrste grafa iz `graphs.py`, prazan graf, cikličan graf od 250 čvorova, graf sa više grana između ista dva čvora i graf čije vrednosti pokušavaju da ubace svoje oznake |
 | `graphs.py` | grafovi nad kojima testovi rade, napravljeni ručno |
 | `markup.py` | čita oznake kao pregledač, da testovi pitaju za elemente i atribute a ne za tekst template-a |
 | `plugin_stubs.py` | Stub plugin-i (`StubDataSource`, `StubVisualizer`) koji pamte šta im je platforma dala, plugin-i koji greše na po jedan način, i `assemble()` koji sklapa platformu kroz `PlatformModule` sa `entry_points` koji vode do tih klasa, pa testovima komunikacije ne treba nijedan instaliran plugin |
