@@ -52,6 +52,9 @@ document.addEventListener("DOMContentLoaded", () => {
     const FIT_SHARE = 0.9;
     const FIT_MAX_SCALE = 1.5;
     const FIT_DURATION = 350;
+    // Below this scale the nodes are drawn without their text. It is 9 to 10 units high, which is
+    // then less than 6 pixels, and nobody can read that.
+    const TEXT_MIN_SCALE = 0.6;
 
     // The line of a directed edge stops this far from its target. The tip of the arrowhead reaches
     // that much further than the line (index.html).
@@ -338,6 +341,13 @@ document.addEventListener("DOMContentLoaded", () => {
 
     document.addEventListener("main-view:show",
         ({ detail }) => zoom.translateTo(svg, detail.x, detail.y));
+
+    // A large graph is seen whole only from far away, where the text of its nodes is a grey blur over
+    // the structure one is looking for (spec 2.4). So it is left out there, as in the browsers of
+    // graph databases, and comes back when one zooms in. style.css does the rest. This follows the
+    // event and not the zoom above, so it also works for a script that puts its own in that place.
+    document.addEventListener("main-view:zoom", ({ detail: { k } }) =>
+        viewport.node().classList.toggle("zoomed-out", k < TEXT_MIN_SCALE));
 
     // The canvas follows the size of the window. What was in its middle stays there, and more or
     // less of the graph is seen around it.
