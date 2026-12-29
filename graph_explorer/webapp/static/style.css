@@ -286,6 +286,60 @@ form.inline {
     gap: 12px;
 }
 
+/* How crowded the graph is (spec 2.4). The sliders share the width the rest leaves. */
+#layout-controls {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 16px;
+    margin-top: 8px;
+}
+
+#layout-controls label {
+    flex: 1 1 auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0;
+    white-space: nowrap;
+}
+
+#layout-controls input {
+    flex: 1;
+    width: 60px;
+    margin: 0;
+}
+
+/* As wide as the longest value, so that the slider does not move under the pointer. */
+#layout-controls output {
+    width: 4ch;
+    font-variant-numeric: tabular-nums;
+    color: #1c1e21;
+}
+
+/* Covers the button, which cannot be pressed meanwhile. In a place of its own it would push the
+   sliders aside, or, on one more line, the canvas. */
+#layout-controls .status {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    visibility: hidden;
+    padding: 5px 0 5px 8px;
+    background: #fff;
+    font-size: 13px;
+    color: #666b73;
+}
+
+#layout-controls.busy .status {
+    visibility: visible;
+}
+
+#layout-controls.busy,
+#layout-controls.busy :is(input, button) {
+    cursor: progress;
+}
+
 /* The classes a visualizer marks its shapes with. How they look is the platform's (spec 2.3). */
 
 .link {

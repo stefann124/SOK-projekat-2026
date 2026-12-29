@@ -7,4 +7,5 @@ urlpatterns = [
     path("load", views.load, name="load"),
     path("clear", views.clear, name="clear"),
     path("visualizer", views.choose_visualizer, name="visualizer"),
+    path("layout", views.layout, name="layout"),
 ]
