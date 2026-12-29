@@ -2,12 +2,13 @@ from typing import Any, Dict, List, Optional, Tuple
 from urllib.parse import urlencode
 
 from django.apps import apps
+from django.http import HttpResponse
 from django.shortcuts import redirect, render
 from django.urls import reverse
 
 from graph_explorer.api.services import DataSourcePlugin, VisualizerPlugin
 from graph_explorer.platform.composition import GraphExplorer
-from graph_explorer.platform.use_cases import GraphTextView, Workspace
+from graph_explorer.platform.use_cases import GraphTextView, LayoutSettings, Workspace
 
 # What draws the graph until the user picks something else. The installed plugins come in the
 # order the file system lists them in, so the first one is not the same on every computer.
@@ -54,6 +55,7 @@ def index(request):
         "visualizer": visualizer,
         "drawing": drawing,
         "drawing_error": drawing_error,
+        "layout": LayoutSettings(request.session.get("layout")),
         "parameters": parameter_fields(selected, workspace, attempt),
         "graph": graph,
         "source": workspace.source,
@@ -222,6 +224,36 @@ def choose_visualizer(request):
         else:
             request.session["visualizer"] = identifier
     return redirect("index")
+
+
+def layout(request):
+    """
+    Keeps how the user wants the Main View to lay a graph out (spec 2.4), or, on `reset`,
+    forgets it, and the defaults are back in force.
+
+    This is the one action that is not answered with a page. The browser has already laid
+    the graph out by the new values, and another page would only take away what the user is
+    looking at. What is kept here is for the pages after it, since every other action
+    brings a new one.
+
+    Like the visualizer, it is kept in the session: it is how the viewer likes to see a
+    graph, and it stays for the next graph, for every workspace and for both visualizers.
+    """
+    if request.method != "POST":
+        return redirect("index")
+
+    if "reset" in request.POST:
+        request.session.pop("layout", None)
+        return HttpResponse(status=204)
+
+    settings = LayoutSettings(request.session.get("layout"))
+    try:
+        settings.choose(request.POST)
+    except ValueError as error:
+        # The message repeats what was sent, so it may not be read as HTML.
+        return HttpResponse(str(error), status=400, content_type="text/plain; charset=utf-8")
+    request.session["layout"] = settings.chosen
+    return HttpResponse(status=204)
 
 
 def describe(error: Exception) -> str:

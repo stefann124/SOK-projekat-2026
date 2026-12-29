@@ -18,15 +18,18 @@
  * The rest of the page follows the Main View through events on `document`, and never through
  * this file:
  *
- *   main-view:layout   the nodes have their places: at the start, and after a drag has settled
+ *   main-view:layout   the nodes have their places: at the start, after a drag has settled, and
+ *                      after the graph was laid out by other settings
  *   main-view:zoom     another part of the graph is shown: the view moved, by { x, y, k }, or the
  *                      canvas, of { width, height }, was resized
  *   main-view:ready    everything above is done, and every handler below is in place
  *   graph:select       the node { id } was clicked
  *
- * It listens to one itself, and does not ask where it came from:
+ * It listens to two itself, and does not ask where they came from:
  *
  *   main-view:show     bring the point { x, y } of the graph to the middle of the canvas
+ *   layout:change      lay the graph out again, by other values of { distance, repulsion, padding },
+ *                      or of some of them
  *
  * Every behaviour is a handler with a name: `.zoom` and `.tooltip` on the canvas, `.drag` and
  * `click.select` on each node. After `main-view:ready`, a script can take one off, or put its own
@@ -37,11 +40,6 @@
 // Deferred scripts have all run by this event, so whoever listens for what is announced below is
 // already listening, in whatever order the scripts are on the page.
 document.addEventListener("DOMContentLoaded", () => {
-    // Layout: how long an edge would like to be, how strongly two nodes push each other away, and
-    // how much space stays free around the box of a node.
-    const LINK_DISTANCE = 90;
-    const REPULSION = 260;
-    const NODE_PADDING = 6;
     // How far the layout wakes up while a node is dragged, where 1 is laying it out anew. This is
     // enough for the neighbours to follow. With much more, the edges pull the whole graph together
     // for as long as the drag lasts.
@@ -169,26 +167,56 @@ document.addEventListener("DOMContentLoaded", () => {
 
     // --- layout -------------------------------------------------------------
 
+    // Three numbers decide how crowded the graph is (spec 2.4): how long an edge would like to be,
+    // how strongly two nodes push each other away, and how much space stays free around the box of a
+    // node. The platform has the defaults, and the user can change them under the canvas. The page
+    // writes the values in force onto the canvas, and this is the only place they are read from.
+
     const simulation = d3.forceSimulation(nodes)
-        .force("link", d3.forceLink(links).distance(LINK_DISTANCE))
-        .force("charge", d3.forceManyBody().strength(-REPULSION))
+        .force("link", d3.forceLink(links))
+        .force("charge", d3.forceManyBody())
         // Each node is drawn to the middle by itself. `forceCenter` only moves the graph as a
         // whole, so the parts of a disconnected one, which is what a filter often leaves, would
         // push each other further and further away.
         .force("x", d3.forceX())
         .force("y", d3.forceY())
         // Two passes on every tick: after one, a few of the larger nodes still overlap.
-        .force("collide", d3.forceCollide(
-            node => Math.hypot(node.width, node.height) / 2 + NODE_PADDING).iterations(2))
+        .force("collide", d3.forceCollide().iterations(2))
         .on("tick", place)
-        .on("end", () => announce("main-view:layout"))
-        .stop();
+        .on("end", () => announce("main-view:layout"));
+    const ticks = Math.ceil(
+        Math.log(simulation.alphaMin()) / Math.log(1 - simulation.alphaDecay()));
+
+    layOut();
+
+    document.addEventListener("layout:change", ({ detail }) => {
+        Object.assign(canvas.dataset, detail);
+        layOut();
+        announce("main-view:layout");
+        fit(svg);
+    });
 
     // The layout settles in one go, before anything is drawn. Watching a few hundred nodes find
     // their places takes seconds, and the graph cannot be read until they do.
-    simulation.tick(Math.ceil(
-        Math.log(simulation.alphaMin()) / Math.log(1 - simulation.alphaDecay())));
-    place();
+    //
+    // It always starts from the beginning, and not from where the nodes are. The same values then
+    // give the same layout, however the user came to them: a reload does not rearrange the graph,
+    // and the defaults bring back the one the page was opened with.
+    function layOut() {
+        const { distance, repulsion, padding } = canvas.dataset;
+        // D3 works these out for every node and edge when it is given them, and not on each tick.
+        simulation.force("link").distance(Number(distance));
+        simulation.force("charge").strength(-repulsion);
+        simulation.force("collide").radius(
+            node => Math.hypot(node.width, node.height) / 2 + Number(padding));
+
+        // D3 gives a node without a place the one it would have on a new page.
+        nodes.forEach(node => Object.assign(node, { x: NaN, y: NaN, vx: NaN, vy: NaN }));
+        // Two nodes on the same spot are pushed apart by random numbers. These are the ones D3 uses
+        // anyway, from the first one again.
+        simulation.stop().randomSource(d3.randomLcg(1)).nodes(nodes).alpha(1).tick(ticks);
+        place();
+    }
 
     function place() {
         linkElements.attr("d", link => {

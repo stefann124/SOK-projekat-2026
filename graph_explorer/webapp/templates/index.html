@@ -9,6 +9,7 @@
     <script src="{% static 'd3.v7.min.js' %}" defer></script>
     <script src="{% static 'main_view.js' %}" defer></script>
     <script src="{% static 'bird_view.js' %}" defer></script>
+    <script src="{% static 'layout_controls.js' %}" defer></script>
 {% endblock %}
 
 {% block content %}
@@ -143,8 +144,10 @@
 
                     `safe`, because the plugin has already escaped the values of the document. Escaped
                     again, its markup would be shown as text.
+
+                    The canvas carries the values the graph is laid out by (spec 2.4).
                 {% endcomment %}
-                <svg id="main-view">
+                <svg id="main-view"{% for setting, value in layout.controls %} data-{{ setting.name }}="{{ value }}"{% endfor %}>
                     {% comment %}
                         What a directed edge ends in. style.css gives it to every edge a visualizer
                         marks as directed. The line stops at refX, where the arrowhead is as wide as
@@ -170,6 +173,26 @@
                     </span>
                     <button type="button" class="secondary" id="fit">Fit to view</button>
                 </div>
+                {% comment %}
+                    How crowded the graph is. layout_controls.js sends one change at a time, with the
+                    token from here, and the form itself is never submitted. A browser may not fill
+                    the sliders in with where they were, since the graph is laid out by the values the
+                    page came with.
+                {% endcomment %}
+                <form method="post" action="{% url 'layout' %}" id="layout-controls" autocomplete="off">
+                    {% csrf_token %}
+                    {% for setting, value in layout.controls %}
+                        <label>
+                            {{ setting.label }}
+                            <input type="range" name="{{ setting.name }}" value="{{ value }}"
+                                   min="{{ setting.minimum }}" max="{{ setting.maximum }}"
+                                   step="{{ setting.step }}" data-default="{{ setting.default }}"/>
+                            <output>{{ value }}</output>
+                        </label>
+                    {% endfor %}
+                    <span class="status">laying out&hellip;</span>
+                    <button type="button" class="secondary">Defaults</button>
+                </form>
                 <div id="tooltip" class="tooltip" hidden></div>
             {% elif graph is not None %}
                 <p class="empty">The graph has no nodes to draw.</p>

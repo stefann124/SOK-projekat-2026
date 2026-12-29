@@ -109,8 +109,9 @@ zauzimaju visinu koja je u prozoru ostala, pa se vide svi istovremeno (spec 2.1.
   plugin-i pronalaze jednom, na startu. View-ovi do platforme dolaze samo preko `explorer()` u
   `webapp/views.py` i u njima nema logike koju bi platforma mogla da drži.
 - **Akcije.** Učitavanje i brisanje grafa i izbor visualizer-a su POST forme sa CSRF token-om,
-  posle kojih sledi redirect na stranicu, pa osvežavanje stranice ne ponavlja akciju. GET na
-  `/load`, `/clear` i `/visualizer` samo vraća na stranicu.
+  posle kojih sledi redirect na stranicu, pa osvežavanje stranice ne ponavlja akciju. Izuzetak je
+  `/layout`, koji pamti podešavanje rasporeda i ne vraća stranicu (v. "Kontrole rasporeda"). GET na
+  `/load`, `/clear`, `/visualizer` i `/layout` samo vraća na stranicu.
 - **Greške.** Ono što data source odbije (putanja do fajla koji ne postoji, neispravan dokument,
   referenca na nepostojeći id) prikazuje se na stranici kao `<vrsta>: <poruka>`, a ne kao greška
   servera. Graf koji je bio učitan ostaje, a ukucana putanja ostaje u polju da se ispravi.
@@ -340,6 +341,7 @@ svakim visualizer-om.
 | prevlačenje čvora | čvor prati miš, a njegovi susedi idu za njim. Pušten čvor se ne zakucava, nego se vraća u raspored |
 | miš na čvoru ili grani | prikazuju se njihovi detalji (`data-details`), a grana se i istakne |
 | dugme **Fit to view** | ceo graf je ponovo u okviru platna |
+| klizači ispod platna | graf se raširi ili skupi (v. "Kontrole rasporeda") |
 
 - **Izbor visualizer-a** je pored naslova. Dok se ništa ne izabere, crta Simple
   (`DEFAULT_VISUALIZER` u `webapp/views.py`), a bez njega bilo koji instaliran. "Prvi instaliran" ne
@@ -375,6 +377,37 @@ svakim visualizer-om.
 - **Neusmeren graf.** `A--B` i `B--A` su u njemu ista grana (kao `Edge.__eq__` u modelu), pa se crta
   jedna linija, a na prelazu mišem se vide detalji obe.
 
+### Kontrole rasporeda
+
+Graf mora da ostane pregledan bez obzira na veličinu (spec 2.4). Razmaci koji odgovaraju grafu od
+trista krugova pretesni su za hiljadu blokova, pa ih korisnik menja klizačima ispod Main View-a:
+
+| Klizač | Sila (D3) | Podrazumevano | Opseg |
+|---|---|---|---|
+| **edge length** | `forceLink`: dužina kojoj grana teži | 90 | 10 – 600 |
+| **repulsion** | `forceManyBody`: koliko se čvorovi međusobno odbijaju | 260 | 20 – 3000 |
+| **padding** | `forceCollide`: prazan prostor oko čvora | 6 | 0 – 60 |
+
+- **Kad se klizač pusti**, raspored se računa ponovo, bez osvežavanja stranice, i graf se uklopi u
+  platno, a Bird View ga prati. Dok se klizač pomera menja se samo broj pored njega: raspored grafa
+  od 1000 čvorova traje oko 2 s, pa bi klizač zastajkivao. Dok se raspored računa piše
+  *laying out…*.
+- **Isti brojevi uvek daju isti raspored.** Računa se od početka, a ne od mesta na kojima su čvorovi
+  trenutno. Zato osvežavanje stranice ne pomera ništa, a dugme **Defaults** vraća baš onaj raspored
+  sa kojim se graf otvorio, i kad su čvorovi u međuvremenu prevlačeni.
+- **Izbor se pamti u sesiji**, kao i izbor visualizer-a: važi posle svake akcije na stranici, za
+  sledeći graf, za sve workspace-ove i za oba visualizer-a. Pamti se samo ono što je korisnik
+  promenio. Podešavanje koje nije dirao prati podrazumevanu vrednost, a **Defaults** briše izbor.
+- **Podela posla.** Podrazumevane vrednosti, opsezi i provera vrednosti su u platformi
+  (`LayoutSettings` u `use_cases/layout.py`) i ne zavise od web framework-a. Stranica vrednosti koje
+  važe upiše na platno (`data-distance`, `data-repulsion`, `data-padding`), i to je jedino mesto sa
+  kog ih `main_view.js` čita. `layout_controls.js` ne raspoređuje ništa: javi šta je promenjeno
+  događajem `layout:change` i to pošalje na `POST /layout` (odgovor je 204, ili 400 sa razlogom).
+
+Primer: na grafu od 1000 čvorova i 3500 grana nekoliko blokova se na podrazumevanim vrednostima
+preklapa. Sa vrednostima 300 / 1500 / 20 graf je oko dva puta širi i nijedan čvor ne stoji preko
+drugog, ni kao krug ni kao blok.
+
 ### Događaji i ponašanja
 
 Ostali delovi stranice prate Main View preko događaja na `document`, a ne preko njegovog koda
@@ -382,12 +415,14 @@ Ostali delovi stranice prate Main View preko događaja na `document`, a ne preko
 
 | Događaj | Kada | `event.detail` |
 |---|---|---|
-| `main-view:layout` | čvorovi su na svojim mestima: na početku, i kad se raspored smiri posle prevlačenja | |
+| `main-view:layout` | čvorovi su na svojim mestima: na početku, kad se raspored smiri posle prevlačenja, i kad se izračuna po drugim podešavanjima | |
 | `main-view:zoom` | vidi se drugi deo grafa: pogled je pomeren ili zumiran, ili je platno promenilo veličinu | `x`, `y` i `k` pogleda, `width` i `height` platna |
 | `main-view:ready` | graf je nacrtan i sva ponašanja su postavljena | |
 | `graph:select` | kliknut je čvor | `id` čvora |
 
-Jedan događaj Main View i sluša: na `main-view:show` dovodi tačku grafa `{x, y}` u sredinu platna.
+Dva događaja Main View i sluša, i ne zna ko ih šalje: na `main-view:show` dovodi tačku grafa
+`{x, y}` u sredinu platna, a na `layout:change` raspoređuje graf ponovo, po novim vrednostima za
+`{distance, repulsion, padding}` ili samo za neke od njih.
 
 Svako ponašanje je zaseban handler sa imenom, pa skripta može da skine ili zameni jedno, a da
 ostala rade dalje: `.zoom` i `.tooltip` su na platnu (`#main-view`), a `.drag` i `click.select` na
@@ -519,6 +554,7 @@ aplikacija.
 | `test_workspace.py` | workspace: učitavanje, lanac upita, uklanjanje upita iz sredine, `reset`, `clear`, neuspeo upit ne menja stanje, nezavisni workspace-i i `WorkspaceService` |
 | `test_text_view.py` | tekst grafa (`GraphTextView`): atributi i grane sa labelom, izbor korena i čvorovi do kojih se od njega ne stiže, ciklus i petlja kao `(already shown)`, svaki čvor razvijen tačno jednom na svakoj vrsti grafa iz `graphs.py`, neusmerena grana iz oba kraja ali ne nazad, i dugačak lanac bez udaranja u granicu rekurzije |
 | `test_markup_contract.py` | ugovor o oznakama (tabela gore) nad svakim **instaliranim** visualizer-om: redosled grupa, svaka grana i svaki čvor tačno jednom sa svojim atributima, i grane koje dele oba kraja svaka sa svojim detaljima, jedan `node-shape` po čvoru i to oko koordinatnog početka, bez koordinata i statičkog sadržaja. Crta sve vrste grafa iz `graphs.py`, prazan graf, cikličan graf od 250 čvorova, graf sa više grana između ista dva čvora i graf čije vrednosti pokušavaju da ubace svoje oznake |
+| `test_layout.py` | podešavanja rasporeda (`LayoutSettings`): podrazumevane vrednosti su položaji svojih klizača, izbor menja samo svoje podešavanje, vrednost van opsega ili koja nije ceo broj se odbija i tad se ne menja ništa, a zapamćena vrednost koja više nije dozvoljena se odbacuje |
 | `graphs.py` | grafovi nad kojima testovi rade, napravljeni ručno |
 | `markup.py` | čita oznake kao pregledač, da testovi pitaju za elemente i atribute a ne za tekst template-a |
 | `plugin_stubs.py` | Stub plugin-i (`StubDataSource`, `StubVisualizer`) koji pamte šta im je platforma dala, plugin-i koji greše na po jedan način, i `assemble()` koji sklapa platformu kroz `PlatformModule` sa `entry_points` koji vode do tih klasa, pa testovima komunikacije ne treba nijedan instaliran plugin |
@@ -527,7 +563,7 @@ aplikacija.
 | `datasource_json/tests/graph_checks.py` | pomoćne funkcije: grane po id-evima krajeva, čvor po atributu, i da li graf ima ciklus |
 | `simple_visualizer/tests/test_simple_visualizer.py` | simple visualizer: platforma ga pronalazi kroz `entry_points` i njime crta trenutni podgraf, čvor je krug sa jednim nazivom ispod, naziv je onaj koji daje `NodeLabeller`, detalji čvora i grane, veličina pravougaonika, template na svom mestu u okruženju i greška kad ga nema |
 | `block_visualizer/tests/test_block_visualizer.py` | block visualizer: platforma ga pronalazi kroz `entry_points` i njime crta trenutni podgraf, na bloku su naziv i svi atributi, svaki sa tipom svoje vrednosti (datum nije tekst koji isto piše), čvor bez atributa, više atributa nego redova, predugačak naziv ili vrednost, blok je velik koliko i njegov tekst (i za znakove koji zauzimaju dva mesta ili nijedno), detalji grane, i template na svom mestu u okruženju |
-| `graph_explorer/webapp/tests.py` | web aplikacija kroz Django-ov test klijent: plugin-i pronađeni na startu su na stranici, forma traži parametre data source-a, učitan dokument se prikazuje (i cikličan, svaki čvor tačno jednom), svaka greška učitavanja je poruka na stranici a ne 500, neuspeh ostavlja prethodni graf, brisanje grafa, GET ne menja ništa, i forme nose CSRF token koji ih propušta. Za prikaze: na Main View-u je crtež izabranog visualizer-a nad trenutnim podgrafom, Bird View pokazuje na isti crtež i ne ponavlja ga, svi prikazi su na stranici istovremeno, strelice iz `style.css` postoje na stranici, a u crtežu visualizer-a ih nema, izbor visualizer-a ostaje u sesiji i važi za sledeći graf, bez izbora crta Simple kojim god redom plugin-i bili instalirani, svaki instaliran visualizer o grafu kaže isto (nazivi, detalji, grane), veličine teksta u CSS-u su one sa kojima računa block, visualizer koji padne ne ruši stranicu, a vrednost iz dokumenta ostaje tekst. Testovi ne izvršavaju JavaScript, pa ponašanje iz `main_view.js` i `bird_view.js` ovde nije pokriveno |
+| `graph_explorer/webapp/tests.py` | web aplikacija kroz Django-ov test klijent: plugin-i pronađeni na startu su na stranici, forma traži parametre data source-a, učitan dokument se prikazuje (i cikličan, svaki čvor tačno jednom), svaka greška učitavanja je poruka na stranici a ne 500, neuspeh ostavlja prethodni graf, brisanje grafa, GET ne menja ništa, i forme nose CSRF token koji ih propušta. Za prikaze: na Main View-u je crtež izabranog visualizer-a nad trenutnim podgrafom, Bird View pokazuje na isti crtež i ne ponavlja ga, svi prikazi su na stranici istovremeno, strelice iz `style.css` postoje na stranici, a u crtežu visualizer-a ih nema, izbor visualizer-a ostaje u sesiji i važi za sledeći graf, bez izbora crta Simple kojim god redom plugin-i bili instalirani, svaki instaliran visualizer o grafu kaže isto (nazivi, detalji, grane), veličine teksta u CSS-u su one sa kojima računa block, visualizer koji padne ne ruši stranicu, a vrednost iz dokumenta ostaje tekst. Za kontrole rasporeda: promena se pamti bez nove stranice, sledeća stranica nosi te vrednosti na platnu i na klizačima, posle upita, za sledeći graf, za svaki visualizer i svaki workspace, pogrešna vrednost se odbija sa razlogom, a **Defaults** briše izbor. Testovi ne izvršavaju JavaScript, pa ponašanje iz `main_view.js`, `bird_view.js` i `layout_controls.js` ovde nije pokriveno |
 
 ```shell
 ./test.sh                                              # reinstalacija komponenti + svi testovi

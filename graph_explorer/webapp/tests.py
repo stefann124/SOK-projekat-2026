@@ -10,7 +10,7 @@ from django.test import Client, TestCase
 from django.urls import reverse
 
 from graph_explorer.api.services import VisualizerPlugin
-from graph_explorer.platform.use_cases import Filter
+from graph_explorer.platform.use_cases import Filter, LayoutSettings
 from graph_explorer.platform.use_cases.const import VISUALIZER_GROUP
 from graph_explorer.visualizer.block import visualizer as block
 
@@ -357,8 +357,9 @@ class TestViews(PageTest):
 
         self.assertEqual(scripts, ['<script src="/static/d3.v7.min.js" defer>',
                                    '<script src="/static/main_view.js" defer>',
-                                   '<script src="/static/bird_view.js" defer>'])
-        for script in ("main_view.js", "bird_view.js"):
+                                   '<script src="/static/bird_view.js" defer>',
+                                   '<script src="/static/layout_controls.js" defer>'])
+        for script in ("main_view.js", "bird_view.js", "layout_controls.js"):
             self.assertIsNotNone(finders.find(script), script)
 
 
@@ -452,6 +453,137 @@ class TestVisualizerChoice(PageTest):
 
         self.assertRedirects(response, reverse("index"))
         self.assert_drawn_by(self.page(), SIMPLE)
+
+
+class TestLayout(PageTest):
+    """
+    The controls under the Main View (spec 2.4): what is kept of a change, and that the pages
+    after it are laid out by it. The layout itself is computed in the browser.
+    """
+
+    def setUp(self):
+        super().setUp()
+        self.load(ACYCLIC)
+
+    def change(self, **fields):
+        return self.client.post(reverse("layout"), fields)
+
+    def assert_laid_out_by(self, page: str, **expected):
+        """
+        The canvas carries the given values, and the sliders stand at them.
+        """
+        canvas = re.search(r'<svg id="main-view"([^>]*)>', page).group(1)
+        self.assertEqual(dict(re.findall(r'data-(\w+)="(\d+)"', canvas)),
+                         {name: str(value) for name, value in expected.items()})
+
+        controls = page.split('id="layout-controls"')[1].split("</form>")[0]
+        self.assertEqual(re.findall(r'name="(\w+)" value="(\d+)"', controls),
+                         [(name, str(value)) for name, value in expected.items()])
+        self.assertEqual(re.findall(r"<output>(\d+)</output>", controls),
+                         [str(value) for value in expected.values()])
+
+    def test_the_defaults_are_in_force_at_first(self):
+        self.assert_laid_out_by(self.page(), distance=90, repulsion=260, padding=6)
+
+    def test_a_slider_has_the_range_and_the_default_of_its_setting(self):
+        self.change(distance="200")
+
+        sliders = re.findall(r'<input type="range" name="(\w+)" value="\d+"\s+min="(\d+)" max="(\d+)"'
+                             r'\s+step="(\d+)" data-default="(\d+)"/>', self.page())
+        self.assertEqual(sliders, [
+            (setting.name, str(setting.minimum), str(setting.maximum), str(setting.step),
+             str(setting.default)) for setting in LayoutSettings.SETTINGS])
+
+    def test_the_script_reads_the_settings_by_the_names_the_page_writes(self):
+        # A name changed on one side only would lay every graph out by nothing.
+        with open(finders.find("main_view.js"), encoding="utf-8") as script:
+            read = re.findall(r"const \{ ([\w, ]+) \} = canvas\.dataset;", script.read())
+
+        self.assertEqual(read, [", ".join(setting.name for setting in LayoutSettings.SETTINGS)])
+
+    def test_a_change_is_kept_and_answered_without_a_page(self):
+        response = self.change(distance="200")
+
+        self.assertEqual((response.status_code, response.content), (204, b""))
+        self.assertEqual(self.client.session["layout"], {"distance": 200})
+
+    def test_the_next_page_is_laid_out_by_every_change_so_far(self):
+        self.change(distance="200")
+        self.change(padding="20")
+
+        self.assert_laid_out_by(self.page(), distance=200, repulsion=260, padding=20)
+
+    def test_a_change_stays_after_a_query_and_for_the_next_graph(self):
+        self.change(distance="200")
+
+        explorer().apply(Filter.parse("type == City"))
+        self.assert_laid_out_by(self.page(), distance=200, repulsion=260, padding=6)
+
+        self.client.post(reverse("clear"))
+        self.load(CYCLIC)
+        self.assert_laid_out_by(self.page(), distance=200, repulsion=260, padding=6)
+
+    def test_a_change_is_for_every_visualizer(self):
+        self.change(repulsion="1000")
+
+        for identifier in (BLOCK, SIMPLE):
+            with self.subTest(visualizer=identifier):
+                self.assert_laid_out_by(self.pick(identifier), distance=90, repulsion=1000, padding=6)
+
+    def test_a_change_is_for_every_workspace(self):
+        self.change(distance="200")
+        opened = explorer().workspaces.create()
+        try:
+            self.load(CYCLIC)
+            self.assert_laid_out_by(self.page(), distance=200, repulsion=260, padding=6)
+        finally:
+            # Before `tearDown`, which empties the active one.
+            explorer().workspaces.close(opened.id)
+
+    def test_a_change_belongs_to_the_one_who_made_it(self):
+        self.change(distance="200")
+
+        self.assert_laid_out_by(Client().get(reverse("index")).content.decode(),
+                                distance=90, repulsion=260, padding=6)
+
+    def test_a_bad_value_is_refused_with_the_reason_and_changes_nothing(self):
+        self.change(distance="200")
+
+        for fields, reason in (({"distance": "far"}, "whole number"),
+                               ({"padding": "-1"}, "between 0 and 60"),
+                               ({"repulsion": "1000", "padding": "999"}, "between 0 and 60"),
+                               ({}, "nothing to change")):
+            with self.subTest(fields=fields):
+                response = self.change(**fields)
+                self.assertEqual(response.status_code, 400)
+                self.assertIn(reason, response.content.decode())
+                self.assertEqual(self.client.session["layout"], {"distance": 200})
+
+    def test_the_reason_is_text_and_not_markup(self):
+        response = self.change(distance="<script>alert(1)</script>")
+
+        self.assertIn("<script>", response.content.decode())
+        self.assertEqual(response["Content-Type"], "text/plain; charset=utf-8")
+
+    def test_the_defaults_come_back_and_nothing_is_kept(self):
+        self.change(distance="200")
+
+        self.assertEqual(self.change(reset="1").status_code, 204)
+
+        self.assertNotIn("layout", self.client.session)
+        self.assert_laid_out_by(self.page(), distance=90, repulsion=260, padding=6)
+        self.assertEqual(self.change(reset="1").status_code, 204)
+
+    def test_a_get_changes_nothing(self):
+        response = self.client.get(reverse("layout"), {"distance": "200"})
+
+        self.assertRedirects(response, reverse("index"))
+        self.assertNotIn("layout", self.client.session)
+
+    def test_there_are_no_controls_without_a_drawing(self):
+        self.client.post(reverse("clear"))
+
+        self.assertNotIn('id="layout-controls"', self.page())
 
 
 class TestErrors(PageTest):
@@ -554,12 +686,17 @@ class TestForms(PageTest):
 
         page = client.get(reverse("index")).content.decode()
         for action, fields in ((reverse("visualizer"), {"visualizer": SIMPLE}),
+                               (reverse("layout"), {"distance": "200"}),
                                (reverse("clear"), {})):
             with self.subTest(action=action):
                 self.assertEqual(client.post(action, fields).status_code, 403)
                 form = page.split(f'action="{action}"')[1].split("</form>")[0]
                 token = self.TOKEN.search(form).group(1)
                 accepted = client.post(action, {**fields, "csrfmiddlewaretoken": token})
-                self.assertRedirects(accepted, reverse("index"))
+                if action == reverse("layout"):
+                    self.assertEqual(accepted.status_code, 204)
+                else:
+                    self.assertRedirects(accepted, reverse("index"))
         self.assertEqual(client.session["visualizer"], SIMPLE)
+        self.assertEqual(client.session["layout"], {"distance": 200})
         self.assertIsNone(explorer().active.graph)
