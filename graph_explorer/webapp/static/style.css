@@ -378,7 +378,8 @@ form.inline {
     cursor: pointer;
 }
 
-/* The custom properties here are for the Bird View, and have no value anywhere else. */
+/* The custom properties here have a value only where a node is drawn too small to read: on the Bird
+   View, and on the Main View from far away. */
 .node-shape {
     fill: #2f6feb;
     stroke: var(--node-outline, #fff);
@@ -386,8 +387,17 @@ form.inline {
     vector-effect: var(--node-outline-effect, none);
 }
 
+/* What is hidden still has its size, so the graph is framed the same with its text and without. */
 .node > :not(.node-shape) {
     visibility: var(--node-text, inherit);
+}
+
+/* Set by main_view.js, while the text would be too small to read. White boxes with nothing on them
+   would be hard to see, so they are coloured. */
+.zoomed-out {
+    --node-text: hidden;
+    --node-paper: #a9c4f8;
+    --node-paper-hovered: #1b4fc0;
 }
 
 .node:hover .node-shape {
@@ -397,12 +407,12 @@ form.inline {
 /* A node with text on it: paper, and not ink. What is written there stays readable while the node
    is pointed at. */
 .node-box {
-    fill: #fff;
+    fill: var(--node-paper, #fff);
     stroke: #2f6feb;
 }
 
 .node:hover .node-box {
-    fill: #eaf1fe;
+    fill: var(--node-paper-hovered, #eaf1fe);
     stroke: #1b4fc0;
 }
 

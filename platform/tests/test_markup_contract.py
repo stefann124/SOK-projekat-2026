@@ -151,11 +151,12 @@ class TestMarkupContract(unittest.TestCase):
                     self.assertGreater(float(node.attributes["data-height"]), 0)
 
     def test_every_node_marks_one_element_as_its_shape(self):
+        # Drawn small, a node is only its shape: the platform hides whatever else is directly in
+        # it. A node without a shape would vanish, and so would a shape inside of another element.
         for drawing, graph, elements in self.drawings:
             with self.subTest(**drawing):
-                shapes = Counter(outer.attributes["data-id"]
-                                 for shape in of_class(elements, "node-shape")
-                                 for outer in shape.inside if "node" in outer.classes)
+                shapes = Counter(shape.inside[-1].attributes.get("data-id")
+                                 for shape in of_class(elements, "node-shape"))
                 self.assertEqual(shapes, Counter(ids(graph)))
 
     def test_the_shape_of_a_node_is_around_its_origin(self):

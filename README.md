@@ -22,7 +22,7 @@ podeljeni po funkcionalnostima.
 | `api` | model grafa, pravilo za naziv čvora | apstrakcije plugin-a, low-code visualizer API |
 | `platform` | prepoznavanje plugin-a, `GraphExplorer` i sklapanje kroz DI | pretraga i filtriranje, workspace-i, CLI |
 | plugin-i | `datasource_json`, `simple_visualizer`, `block_visualizer` | `datasource_xml`, prelazak `simple_visualizer`-a na low-code API |
-| `graph_explorer` | Django aplikacija, Main View, Bird View, smer grana, kontrole layout-a, tabovi workspace-a | Tree View, fokus na sva tri prikaza, traka za pretragu i filter, terminal |
+| `graph_explorer` | Django aplikacija, Main View, Bird View, smer grana, kontrole layout-a, semantički zum, tabovi workspace-a | Tree View, fokus na sva tri prikaza, traka za pretragu i filter, terminal |
 | testovi | testovi pretrage i filtriranja | testovi komunikacije sa Stub plugin-ima |
 | dokumentacija | primenjeni obrasci | dijagram klasa |
 
@@ -284,7 +284,7 @@ Platforma graf čita nazad iz oznaka, pa ih svaki visualizer piše na isti nači
 | `<g class="node">`, po jedna za svaki čvor | `data-id`, `data-label` | id i naziv čvora |
 | | `data-details` | tekst koji se prikazuje na prelazu mišem |
 | | `data-width`, `data-height` | pravougaonik u koji raspored ne pušta druge čvorove |
-| element klase `node-shape`, tačno jedan u svakom čvoru | | oblik čvora, nacrtan oko koordinatnog početka. Na njegovoj ivici se završava strelica |
+| element klase `node-shape`, tačno jedan i direktno u svakom čvoru | | oblik čvora, nacrtan oko koordinatnog početka. Na njegovoj ivici se završava strelica, a iz daljine je on sve što se od čvora vidi |
 
 - Grana nema `d`, a čvor nema `transform`: njih računa platforma.
 - Nema `<svg>`, `<style>` ni `<script>`, jer je sav statički sadržaj u platformi. Plugin sme da ima
@@ -376,6 +376,25 @@ svakim visualizer-om.
   sledeća oko prethodne. Ne raste sa čvorom, pa i na velikom bloku ostaje mala i uz njega.
 - **Neusmeren graf.** `A--B` i `B--A` su u njemu ista grana (kao `Edge.__eq__` u modelu), pa se crta
   jedna linija, a na prelazu mišem se vide detalji obe.
+
+### Prikaz iz daljine
+
+Veliki graf ceo stane na platno tek toliko umanjen da je tekst na čvorovima visok nekoliko piksela.
+Ne može da se pročita, a prekriva ono zbog čega se graf gleda iz daljine: njegovu strukturu. Zato se
+ispod zuma 0.6 (`TEXT_MIN_SCALE` u `main_view.js`), gde bi slova bila manja od 6 piksela, od čvora crta
+**samo oblik**. Kad se pogled približi, tekst se vraća, a mali graf ga ima odmah. Tako rade i alati
+graf baza, npr. Neo4j Browser (spec 2.4), a zove se semantički zum.
+
+- **Iz daljine sve i dalje radi**: detalji na prelazu mišem, klik i prevlačenje čvora.
+- **Važi za svaki visualizer.** U `style.css` se sakriva sve što je u čvoru osim `node-shape`, bez
+  ijedne klase iz plugin-a. Čvor čiji je oblik klase `node-box` (beo, jer se na njemu piše) iz daljine
+  dobija boju, jer bi se prazna bela kutija slabo videla.
+- **Okvir grafa se ne menja.** Tekst je sakriven sa `visibility`, a ne sa `display`, pa i dalje ima
+  svoju veličinu i graf se uklapa u platno isto, video se tekst ili ne.
+- **Bird View** crta samo oblike uvek, i kad je Main View uvećan. On isti crtež prikazuje preko
+  `<use>`, a do te kopije CSS selektor spolja ne dopire. Zato se tekst uključuje CSS svojstvom
+  `--node-text`, koje se u kopiju nasleđuje sa mesta na kom ona stoji.
+- **Prati događaj** `main-view:zoom`, a ne ugrađeni zum, pa radi i kad ga skripta zameni svojim.
 
 ### Kontrole rasporeda
 
@@ -553,7 +572,7 @@ aplikacija.
 | `test_query_chain.py` | upiti jedan za drugim (G1 → G2 → G3): pretraga i filter u bilo kom redosledu, atribut koji je nestao sa svojim čvorovima, greška tipa posle upita koji su suzili graf, i vrednost koju dokument prihvata nije greška ni kad u podgrafu više nema njenog tipa |
 | `test_workspace.py` | workspace: učitavanje, lanac upita, uklanjanje upita iz sredine, `reset`, `clear`, neuspeo upit ne menja stanje, nezavisni workspace-i i `WorkspaceService` |
 | `test_text_view.py` | tekst grafa (`GraphTextView`): atributi i grane sa labelom, izbor korena i čvorovi do kojih se od njega ne stiže, ciklus i petlja kao `(already shown)`, svaki čvor razvijen tačno jednom na svakoj vrsti grafa iz `graphs.py`, neusmerena grana iz oba kraja ali ne nazad, i dugačak lanac bez udaranja u granicu rekurzije |
-| `test_markup_contract.py` | ugovor o oznakama (tabela gore) nad svakim **instaliranim** visualizer-om: redosled grupa, svaka grana i svaki čvor tačno jednom sa svojim atributima, i grane koje dele oba kraja svaka sa svojim detaljima, jedan `node-shape` po čvoru i to oko koordinatnog početka, bez koordinata i statičkog sadržaja. Crta sve vrste grafa iz `graphs.py`, prazan graf, cikličan graf od 250 čvorova, graf sa više grana između ista dva čvora i graf čije vrednosti pokušavaju da ubace svoje oznake |
+| `test_markup_contract.py` | ugovor o oznakama (tabela gore) nad svakim **instaliranim** visualizer-om: redosled grupa, svaka grana i svaki čvor tačno jednom sa svojim atributima, i grane koje dele oba kraja svaka sa svojim detaljima, jedan `node-shape` po čvoru, direktno u njemu i oko koordinatnog početka, bez koordinata i statičkog sadržaja. Crta sve vrste grafa iz `graphs.py`, prazan graf, cikličan graf od 250 čvorova, graf sa više grana između ista dva čvora i graf čije vrednosti pokušavaju da ubace svoje oznake |
 | `test_layout.py` | podešavanja rasporeda (`LayoutSettings`): podrazumevane vrednosti su položaji svojih klizača, izbor menja samo svoje podešavanje, vrednost van opsega ili koja nije ceo broj se odbija i tad se ne menja ništa, a zapamćena vrednost koja više nije dozvoljena se odbacuje |
 | `graphs.py` | grafovi nad kojima testovi rade, napravljeni ručno |
 | `markup.py` | čita oznake kao pregledač, da testovi pitaju za elemente i atribute a ne za tekst template-a |
@@ -563,7 +582,7 @@ aplikacija.
 | `datasource_json/tests/graph_checks.py` | pomoćne funkcije: grane po id-evima krajeva, čvor po atributu, i da li graf ima ciklus |
 | `simple_visualizer/tests/test_simple_visualizer.py` | simple visualizer: platforma ga pronalazi kroz `entry_points` i njime crta trenutni podgraf, čvor je krug sa jednim nazivom ispod, naziv je onaj koji daje `NodeLabeller`, detalji čvora i grane, veličina pravougaonika, template na svom mestu u okruženju i greška kad ga nema |
 | `block_visualizer/tests/test_block_visualizer.py` | block visualizer: platforma ga pronalazi kroz `entry_points` i njime crta trenutni podgraf, na bloku su naziv i svi atributi, svaki sa tipom svoje vrednosti (datum nije tekst koji isto piše), čvor bez atributa, više atributa nego redova, predugačak naziv ili vrednost, blok je velik koliko i njegov tekst (i za znakove koji zauzimaju dva mesta ili nijedno), detalji grane, i template na svom mestu u okruženju |
-| `graph_explorer/webapp/tests.py` | web aplikacija kroz Django-ov test klijent: plugin-i pronađeni na startu su na stranici, forma traži parametre data source-a, učitan dokument se prikazuje (i cikličan, svaki čvor tačno jednom), svaka greška učitavanja je poruka na stranici a ne 500, neuspeh ostavlja prethodni graf, brisanje grafa, GET ne menja ništa, i forme nose CSRF token koji ih propušta. Za prikaze: na Main View-u je crtež izabranog visualizer-a nad trenutnim podgrafom, Bird View pokazuje na isti crtež i ne ponavlja ga, svi prikazi su na stranici istovremeno, strelice iz `style.css` postoje na stranici, a u crtežu visualizer-a ih nema, izbor visualizer-a ostaje u sesiji i važi za sledeći graf, bez izbora crta Simple kojim god redom plugin-i bili instalirani, svaki instaliran visualizer o grafu kaže isto (nazivi, detalji, grane), veličine teksta u CSS-u su one sa kojima računa block, visualizer koji padne ne ruši stranicu, a vrednost iz dokumenta ostaje tekst. Za kontrole rasporeda: promena se pamti bez nove stranice, sledeća stranica nosi te vrednosti na platnu i na klizačima, posle upita, za sledeći graf, za svaki visualizer i svaki workspace, pogrešna vrednost se odbija sa razlogom, a **Defaults** briše izbor. Testovi ne izvršavaju JavaScript, pa ponašanje iz `main_view.js`, `bird_view.js` i `layout_controls.js` ovde nije pokriveno |
+| `graph_explorer/webapp/tests.py` | web aplikacija kroz Django-ov test klijent: plugin-i pronađeni na startu su na stranici, forma traži parametre data source-a, učitan dokument se prikazuje (i cikličan, svaki čvor tačno jednom), svaka greška učitavanja je poruka na stranici a ne 500, neuspeh ostavlja prethodni graf, brisanje grafa, GET ne menja ništa, i forme nose CSRF token koji ih propušta. Za prikaze: na Main View-u je crtež izabranog visualizer-a nad trenutnim podgrafom, Bird View pokazuje na isti crtež i ne ponavlja ga, svi prikazi su na stranici istovremeno, strelice iz `style.css` postoje na stranici, a u crtežu visualizer-a ih nema, izbor visualizer-a ostaje u sesiji i važi za sledeći graf, bez izbora crta Simple kojim god redom plugin-i bili instalirani, svaki instaliran visualizer o grafu kaže isto (nazivi, detalji, grane), veličine teksta u CSS-u su one sa kojima računa block, tekst čvorova se iz daljine sakriva pravilom koje ne imenuje nijednu klasu plugin-a, visualizer koji padne ne ruši stranicu, a vrednost iz dokumenta ostaje tekst. Za kontrole rasporeda: promena se pamti bez nove stranice, sledeća stranica nosi te vrednosti na platnu i na klizačima, posle upita, za sledeći graf, za svaki visualizer i svaki workspace, pogrešna vrednost se odbija sa razlogom, a **Defaults** briše izbor. Testovi ne izvršavaju JavaScript, pa ponašanje iz `main_view.js`, `bird_view.js` i `layout_controls.js` ovde nije pokriveno |
 
 ```shell
 ./test.sh                                              # reinstalacija komponenti + svi testovi

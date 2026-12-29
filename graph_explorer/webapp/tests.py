@@ -276,6 +276,20 @@ class TestViews(PageTest):
         self.assertEqual(re.findall(r'<marker id="([^"]+)"', page), ["arrowhead", "arrowhead-hovered"])
         self.assertNotIn("marker", self.drawing(page))
 
+    def test_the_text_of_the_nodes_is_left_out_where_it_would_be_too_small(self):
+        # The Bird View never shows it. The Main View does not while the script marks it, by the
+        # name the stylesheet has a rule for. No class of a visualizer is named in either.
+        with open(finders.find("style.css"), encoding="utf-8") as stylesheet:
+            css = stylesheet.read()
+        with open(finders.find("main_view.js"), encoding="utf-8") as script:
+            marks = re.findall(r'viewport\.node\(\)\.classList\.toggle\("([^"]+)"', script.read())
+
+        self.assertEqual(re.findall(r"\n([^{}/]+) \{[^{}]*--node-text: hidden;", css),
+                         [f".{mark}" for mark in marks] + [".bird-frame use"])
+        self.assertEqual(re.findall(r"\n([^{}/]+) \{[^{}]*var\(--node-text,", css),
+                         [".node > :not(.node-shape)"])
+        self.assertEqual(len(marks), 1)
+
     def test_what_is_left_after_a_query_is_what_is_drawn(self):
         self.load(CYCLIC)
         explorer().apply(Filter.parse("type == City"))
