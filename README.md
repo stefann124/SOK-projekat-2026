@@ -19,7 +19,7 @@ podeljeni po funkcionalnostima.
 
 | Deo | Stefan Nalčić | Ivan Đuketić |
 |---|---|---|
-| `api` | model grafa, pravilo za naziv čvora | apstrakcije plugin-a, low-code visualizer API |
+| `api` | model grafa, pravilo za naziv čvora, full control za visualizer plugin-e | apstrakcije plugin-a, low-code visualizer API |
 | `platform` | prepoznavanje plugin-a, `GraphExplorer` i sklapanje kroz DI | pretraga i filtriranje, workspace-i, CLI |
 | plugin-i | `datasource_json`, `simple_visualizer`, `block_visualizer` | `datasource_xml`, prelazak `simple_visualizer`-a na low-code API |
 | `graph_explorer` | Django aplikacija, Main View, Bird View, smer grana, kontrole layout-a, semantički zum, tabovi workspace-a | Tree View, fokus na sva tri prikaza, traka za pretragu i filter, terminal |
